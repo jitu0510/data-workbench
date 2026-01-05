@@ -1,0 +1,11 @@
+package com.tyss.data.workbench.be.service;
+
+import org.apache.poi.ss.usermodel.Workbook;
+
+import java.io.IOException;
+
+public interface AmazonClientService {
+    String uploadWorkbookToS3(Workbook workbook) throws IOException;
+
+    byte[] downloadWorkbookAsBytesFromS3(String fileName) throws IOException;
+}

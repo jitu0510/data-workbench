@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: data-workbench-be
+  boot:
+    run:
+      jvmArguments: --add-exports java.base/sun.nio.ch=ALL-UNNAMED
+  main:
+    allow-bean-definition-overriding: true
+
+  data:
+    mongodb:
+      host: 10.10.20.15
+      port: 27017
+      database: data_workbench
+      auto-index: true
+
+
+server:
+  port: 8900
+
+# Hadoop configuration
+hadoop:
+  home:
+    dir: C:/Users/User/Downloads/spark-3.5.1-bin-hadoop3/spark-3.5.1-bin-hadoop3
+
+# Logging configuration
+logging:
+  config: classpath:log4j.properties
+  level:
+    root: INFO
+    org:
+      springframework: INFO
+    com:
+      tyss: INFO
+
+amazonProperties:
+  accessKey: AKIAUHR7WC744SPSK6VX
+  secretKey: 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
+  bucketName: springboot-1322
+  region: ap-south-1
+
+
+
