@@ -11,6 +11,6 @@ public class DataComparator {
 
     private List<ColumnMapping> mappingList;
 
-    private String sourceQuery;
-    private String targetQuery;
+    private Object sourceQuery;
+    private Object targetQuery;
 }

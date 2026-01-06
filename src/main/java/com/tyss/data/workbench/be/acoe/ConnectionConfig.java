@@ -16,5 +16,9 @@ public class ConnectionConfig {
     private String password;
 
     private String sourceType;
+
+    private String databaseName;
+
+    private String collectionName; //for mongodb
 }
 

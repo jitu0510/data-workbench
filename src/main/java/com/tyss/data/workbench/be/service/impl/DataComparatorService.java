@@ -379,8 +379,8 @@ public class DataComparatorService {
         DataConnection targetConnection = extractDataConnection(parameters, "targetConnection");
         List<String> compareType = (List<String>) parameters.get("compareType");
 
-        String sourceQuery = dataComparatorChecks.getSourceQuery();
-        String targetQuery = dataComparatorChecks.getTargetQuery();
+        Object sourceQuery = dataComparatorChecks.getSourceQuery();
+        Object targetQuery = dataComparatorChecks.getTargetQuery();
         // Initialize Spark DataFrameReaders
         DataFrameReader sourceDataFrameReader = initializeDataFrameReader(spark, sourceConnection);
         DataFrameReader targetDataFrameReader = initializeDataFrameReader(spark, targetConnection);

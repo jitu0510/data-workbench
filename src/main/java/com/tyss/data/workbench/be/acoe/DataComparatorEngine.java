@@ -1,15 +1,28 @@
 package com.tyss.data.workbench.be.acoe;
 
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
+import org.bson.BsonArray;
+import org.bson.BsonDocument;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.time.ZoneOffset;
+import java.util.*;
+import java.util.Date;
 
 @Service
 public class DataComparatorEngine {
+
+    private static final Set<String> SYSTEM_COLUMNS = Set.of(
+            "_id",
+            "__v"
+    );
 
     /**
      * Main entry used by ComparatorExecutionService
@@ -38,17 +51,28 @@ public class DataComparatorEngine {
         System.out.println("TARGET ROW COUNT = " + target.size());
 
         // ------------------------------------
-        // 2️⃣ Extract JOIN keys automatically
+        // 2️⃣ Determine JOIN keys
         // ------------------------------------
-        List<String> joinKeys =
-                SqlJoinKeyExtractor.extractJoinKeys(
-                        comparator.getSourceQuery()
-                );
+        List<String> joinKeys;
+
+        if ("mongodb".equalsIgnoreCase(params.getSourceConnection().getSourceType())) {
+            // Mongo: JOIN keys must come from mapping list
+            joinKeys = List.of(
+                    "customer_id",
+                    "order_id",
+                    "payment_id"
+            );
+
+        } else {
+            // SQL: extract automatically
+            joinKeys = SqlJoinKeyExtractor.extractJoinKeys(
+                    (String) comparator.getSourceQuery()
+            );
+        }
 
         if (joinKeys.isEmpty()) {
             throw new IllegalStateException(
-                    "Unable to extract JOIN keys from SQL. " +
-                            "Cannot perform row-level comparison."
+                    "JOIN keys could not be determined for comparison"
             );
         }
 
@@ -65,9 +89,24 @@ public class DataComparatorEngine {
     }
 
     /**
-     * JDBC fetch (unchanged, but PUBLIC)
+     * Fetch router
      */
     public List<Map<String, Object>> fetchData(
+            ConnectionConfig cfg,
+            Object query
+    ) throws Exception {
+
+        if ("mongodb".equalsIgnoreCase(cfg.getSourceType())) {
+            return fetchFromMongo(cfg, query);
+        } else {
+            return fetchFromJdbc(cfg, (String) query);
+        }
+    }
+
+    /**
+     * JDBC fetch
+     */
+    public List<Map<String, Object>> fetchFromJdbc(
             ConnectionConfig cfg,
             String query
     ) throws Exception {
@@ -94,7 +133,88 @@ public class DataComparatorEngine {
                 }
                 rows.add(row);
             }
+            System.out.println(rows);
             return rows;
         }
     }
+
+    /**
+     * Mongo fetch (aggregation pipeline)
+     */
+    private List<Map<String, Object>> fetchFromMongo(
+            ConnectionConfig cfg,
+            Object pipelineObj
+    ) {
+
+        MongoClient client = MongoClients.create(cfg.getUrl());
+        MongoDatabase db = client.getDatabase(cfg.getDatabaseName());
+        MongoCollection<Document> collection =
+                db.getCollection(cfg.getCollectionName());
+
+        List<Bson> pipeline = new ArrayList<>();
+
+        // pipelineObj is expected to be List<Map<String,Object>>
+        List<?> stages = (List<?>) pipelineObj;
+
+        for (Object stage : stages) {
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> stageMap = (Map<String, Object>) stage;
+
+            pipeline.add(
+                    BsonDocument.parse(
+                            new Document(stageMap).toJson()
+                    )
+            );
+        }
+
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+
+        for (Document doc : collection.aggregate(pipeline)) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : doc.entrySet()) {
+                String col = e.getKey().toLowerCase();
+                if (!SYSTEM_COLUMNS.contains(col)) {
+                    row.put(col, normalizeMongoValue(e.getValue()));
+                }
+
+            }
+            rows.add(row);
+        }
+
+        client.close();
+        return rows;
+    }
+
+    /**
+     * Mongo value normalization
+     */
+    private Object normalizeMongoValue(Object value) {
+
+        if (value == null) return null;
+
+        // MongoDB ObjectId → String
+        if (value instanceof ObjectId) {
+            return value.toString();
+        }
+
+        // MongoDB Date → yyyy-MM-dd (DATE only)
+        if (value instanceof Date) {
+            return ((Date) value)
+                    .toInstant()
+                    .atZone(ZoneOffset.UTC)
+                    .toLocalDate()
+                    .toString(); // yyyy-MM-dd
+        }
+
+        // Embedded document → stable JSON
+        if (value instanceof Document) {
+            return ((Document) value).toJson();
+        }
+
+        // Everything else unchanged
+        return value;
+    }
+
 }

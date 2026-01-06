@@ -9,7 +9,6 @@ import com.tyss.data.workbench.be.data.model.entities.User;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -34,52 +33,25 @@ public class ComparatorExecutionService {
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
         ComparatorParameters params =
-                mapper.convertValue(testCase.getParameters(), ComparatorParameters.class);
+                mapper.convertValue(
+                        testCase.getParameters(),
+                        ComparatorParameters.class
+                );
 
         DataComparator comparator =
-                mapper.convertValue(testCase.getDataComparator(), DataComparator.class);
-
-        // ------------------------------------
-        // 2️⃣ Fetch source & target rows
-        // ------------------------------------
-        List<Map<String, Object>> sourceRows =
-                dataComparatorEngine.fetchData(
-                        params.getSourceConnection(),
-                        comparator.getSourceQuery()
-                );
-
-        List<Map<String, Object>> targetRows =
-                dataComparatorEngine.fetchData(
-                        params.getTargetConnection(),
-                        comparator.getTargetQuery()
+                mapper.convertValue(
+                        testCase.getDataComparator(),
+                        DataComparator.class
                 );
 
         // ------------------------------------
-        // 3️⃣ Extract JOIN keys from SQL
-        // ------------------------------------
-        List<String> joinKeys =
-                SqlJoinKeyExtractor.extractJoinKeys(
-                        comparator.getSourceQuery()
-                );
-
-        if (joinKeys.isEmpty()) {
-            throw new IllegalStateException(
-                    "Unable to extract JOIN keys from SQL. Cannot perform row comparison."
-            );
-        }
-
-        // ------------------------------------
-        // 4️⃣ Compare rows using JOIN keys
+        // 2️⃣ Run comparison (engine handles everything)
         // ------------------------------------
         List<RowComparisonResult> comparisonResults =
-                JoinKeyRowComparator.compare(
-                        sourceRows,
-                        targetRows,
-                        joinKeys
-                );
+                dataComparatorEngine.run(params, comparator);
 
         // ------------------------------------
-        // 5️⃣ Generate Excel report
+        // 3️⃣ Generate Excel report
         // ------------------------------------
         String reportPath =
                 ExcelReportWriter.writeJoinKeyDiffReport(
@@ -87,7 +59,7 @@ public class ComparatorExecutionService {
                 );
 
         // ------------------------------------
-        // 6️⃣ Build Result entity
+        // 4️⃣ Build Result entity
         // ------------------------------------
         Result result = new Result();
         result.setTestCaseId(testCase.getId());

@@ -7,7 +7,7 @@ import java.util.List;
 public class DataComparatorCheck {
 
     private List<Mapping> mappingList;
-    private String sourceQuery;
-    private String targetQuery;
+    private Object sourceQuery;   // String OR List<Map<String,Object>>
+    private Object targetQuery;   // String OR List<Map<String,Object>>
 
 }
