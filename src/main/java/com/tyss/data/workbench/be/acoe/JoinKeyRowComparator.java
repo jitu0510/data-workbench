@@ -17,8 +17,8 @@ public class JoinKeyRowComparator {
             List<String> joinKeys
     ) {
 
-        System.out.println("SR"+sourceRows);
-        System.out.println("TR: "+targetRows);
+        //System.out.println("SR"+sourceRows);
+       // System.out.println("TR: "+targetRows);
         Map<String, Map<String, Object>> srcMap = index(sourceRows, joinKeys);
         Map<String, Map<String, Object>> tgtMap = index(targetRows, joinKeys);
 

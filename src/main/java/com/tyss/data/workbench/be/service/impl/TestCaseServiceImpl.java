@@ -214,6 +214,7 @@ public class TestCaseServiceImpl implements TestCaseService {
 
     @Override
     public ResponseEntity<ApiResponse> execute1(String testCaseId, String userId) {
+        long st = System.currentTimeMillis();
         TestCase testCase = testCaseDao.findById(testCaseId);
         if (testCase == null) {
             return ResponseUtil.getBadRequestResponse("TestCase not found");
@@ -251,8 +252,10 @@ public class TestCaseServiceImpl implements TestCaseService {
             } else {
                 return ResponseUtil.getBadRequestResponse("Invalid test case type");
             }
-
+            long et = System.currentTimeMillis();
+            System.out.println("Total time taken in ms: "+(et-st));
             return ResponseUtil.getOkResponse(result);
+
 
         } catch (Exception e) {
             e.printStackTrace();

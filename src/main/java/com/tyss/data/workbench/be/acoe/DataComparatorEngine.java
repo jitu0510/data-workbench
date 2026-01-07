@@ -70,22 +70,36 @@ public class DataComparatorEngine {
             );
         }
 
-        if (joinKeys.isEmpty()) {
-            throw new IllegalStateException(
-                    "JOIN keys could not be determined for comparison"
+        boolean useJoinKeys = !joinKeys.isEmpty();
+
+        if (!useJoinKeys) {
+            System.out.println(
+                    "⚠ No JOIN keys found. Falling back to row-order comparison."
             );
         }
+
 
         System.out.println("JOIN KEYS = " + joinKeys);
 
         // ------------------------------------
         // 3️⃣ Compare rows using JOIN keys
         // ------------------------------------
-        return JoinKeyRowComparator.compare(
-                source,
-                target,
-                joinKeys
-        );
+        if (!joinKeys.isEmpty()) {
+            return JoinKeyRowComparator.compare(
+                    source,
+                    target,
+                    joinKeys
+            );
+        } else {
+            return PrimaryKeyRowComparator.compare(
+                    source,
+                    target,
+                    params.getSourcePrimaryKey().toLowerCase(),
+                    params.getTargetPrimaryKey().toLowerCase()
+            );
+
+        }
+
     }
 
     /**
@@ -133,7 +147,7 @@ public class DataComparatorEngine {
                 }
                 rows.add(row);
             }
-            System.out.println(rows);
+          //  System.out.println(rows);
             return rows;
         }
     }
