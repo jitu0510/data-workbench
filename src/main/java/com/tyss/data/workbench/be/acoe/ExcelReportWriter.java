@@ -24,11 +24,47 @@ public class ExcelReportWriter {
         Workbook wb = new XSSFWorkbook();
         Map<String, CellStyle> styles = createStyles(wb);
 
-        Sheet sheet = wb.createSheet("Row & Cell Comparison");
-        int rowNum = 0;
+        // -------------------------
+        // Calculate summary counts
+        // -------------------------
+        int totalSource = 0;
+        int totalTarget = 0;
+        int matched = 0;
+        int mismatched = 0;
+        int onlySource = 0;
+        int onlyTarget = 0;
+
+        for (RowComparisonResult r : results) {
+
+            switch (r.type) {
+
+                case ONLY_IN_SOURCE -> {
+                    onlySource++;
+                    totalSource++;
+                }
+
+                case ONLY_IN_TARGET -> {
+                    onlyTarget++;
+                    totalTarget++;
+                }
+
+                case MATCHED -> {
+                    matched++;
+                    totalSource++;
+                    totalTarget++;
+
+                    // 🔥 Detect mismatch via cellDiff
+                    if (r.cellDiff != null &&
+                            r.cellDiff.values().stream().anyMatch(Boolean.TRUE::equals)) {
+                        mismatched++;
+                    }
+                }
+            }
+        }
+
 
         // -------------------------
-        // Determine columns
+        // Determine columns (canonical)
         // -------------------------
         Set<String> columnSet = new LinkedHashSet<>();
         for (RowComparisonResult r : results) {
@@ -44,80 +80,70 @@ public class ExcelReportWriter {
         List<String> columns = new ArrayList<>(columnSet);
 
         // -------------------------
-        // Header
+        // Create sheets (order matters)
         // -------------------------
-        Row header = sheet.createRow(rowNum++);
-        int c = 0;
-        header.createCell(c++).setCellValue("ROW_KEY");
-        header.createCell(c++).setCellValue("SIDE");
+        Sheet summarySheet = wb.createSheet("Summary");
+        Sheet compareSheet = wb.createSheet("Row & Cell Comparison");
+        Sheet onlySourceSheet = wb.createSheet("Only In Source");
+        Sheet onlyTargetSheet = wb.createSheet("Only In Target");
 
-        for (String col : columns) {
-            header.createCell(c++).setCellValue(col);
-        }
+        writeSummarySheet(
+                summarySheet,
+                totalSource,
+                totalTarget,
+                (matched-mismatched),
+                mismatched,
+                onlySource,
+                onlyTarget,
+                wb
+        );
+
+        int compareRowNum = writeHeader(compareSheet, columns);
+        int srcRowNum = writeHeader(onlySourceSheet, columns);
+        int tgtRowNum = writeHeader(onlyTargetSheet, columns);
 
         // -------------------------
-        // Data rows
+        // Write data
         // -------------------------
         for (RowComparisonResult r : results) {
 
-            // ---------- ONLY IN SOURCE ----------
             if (r.type == RowComparisonResult.Type.ONLY_IN_SOURCE) {
-
-                Row row = sheet.createRow(rowNum++);
+                Row row = onlySourceSheet.createRow(srcRowNum++);
                 writeBaseCells(row, r.rowKey, "SOURCE");
-
                 writeRowValues(row, columns, r.sourceRow, 2);
-
                 applyRowStyle(row, styles.get("ONLY_SRC"), columns.size() + 1);
                 continue;
             }
 
-            // ---------- ONLY IN TARGET ----------
             if (r.type == RowComparisonResult.Type.ONLY_IN_TARGET) {
-
-                Row row = sheet.createRow(rowNum++);
+                Row row = onlyTargetSheet.createRow(tgtRowNum++);
                 writeBaseCells(row, r.rowKey, "TARGET");
-
                 writeRowValues(row, columns, r.targetRow, 2);
-
                 applyRowStyle(row, styles.get("ONLY_TGT"), columns.size() + 1);
                 continue;
             }
 
-            // ---------- MATCHED (SOURCE ROW) ----------
-            Row srcRow = sheet.createRow(rowNum++);
+            // MATCHED / MISMATCHED
+            Row srcRow = compareSheet.createRow(compareRowNum++);
             writeBaseCells(srcRow, r.rowKey, "SOURCE");
             applyRowStyle(srcRow, styles.get("SRC_ROW"), columns.size() + 1);
+            writeComparedRow(srcRow, columns, r.sourceRow, r.cellDiff, styles);
 
-            writeComparedRow(
-                    srcRow,
-                    columns,
-                    r.sourceRow,
-                    r.cellDiff,
-                    styles,
-                    true
-            );
-
-            // ---------- MATCHED (TARGET ROW) ----------
-            Row tgtRow = sheet.createRow(rowNum++);
+            Row tgtRow = compareSheet.createRow(compareRowNum++);
             writeBaseCells(tgtRow, r.rowKey, "TARGET");
             applyRowStyle(tgtRow, styles.get("TGT_ROW"), columns.size() + 1);
+            writeComparedRow(tgtRow, columns, r.targetRow, r.cellDiff, styles);
 
-            writeComparedRow(
-                    tgtRow,
-                    columns,
-                    r.targetRow,
-                    r.cellDiff,
-                    styles,
-                    false
-            );
-
-            rowNum++; // spacer
+            compareRowNum++; // spacer
         }
 
-        for (int i = 0; i < columns.size() + 2; i++) {
-            sheet.autoSizeColumn(i);
-        }
+        // -------------------------
+        // Auto-size columns
+        // -------------------------
+        autoSize(summarySheet, 2);
+        autoSize(compareSheet, columns.size() + 2);
+        autoSize(onlySourceSheet, columns.size() + 2);
+        autoSize(onlyTargetSheet, columns.size() + 2);
 
         String path =
                 BASE_DIR + "\\join_key_cell_diff_" + System.currentTimeMillis() + ".xlsx";
@@ -131,9 +157,64 @@ public class ExcelReportWriter {
     }
 
     // =========================
+    // SUMMARY SHEET
+    // =========================
+    private static void writeSummarySheet(
+            Sheet sheet,
+            int totalSource,
+            int totalTarget,
+            int matched,
+            int mismatched,
+            int onlySource,
+            int onlyTarget,
+            Workbook wb
+    ) {
+        CellStyle header = wb.createCellStyle();
+        Font f = wb.createFont();
+        f.setBold(true);
+        header.setFont(f);
+
+        Row h = sheet.createRow(0);
+        h.createCell(0).setCellValue("Metric");
+        h.createCell(1).setCellValue("Count");
+        h.getCell(0).setCellStyle(header);
+        h.getCell(1).setCellStyle(header);
+
+        int r = 1;
+        r = writeSummaryRow(sheet, r, "Total Source Rows", totalSource);
+        r = writeSummaryRow(sheet, r, "Total Target Rows", totalTarget);
+        r = writeSummaryRow(sheet, r, "Matched Rows", matched);
+        r = writeSummaryRow(sheet, r, "Mismatched Rows", mismatched);
+        r = writeSummaryRow(sheet, r, "Only In Source Rows", onlySource);
+        r = writeSummaryRow(sheet, r, "Only In Target Rows", onlyTarget);
+    }
+
+    private static int writeSummaryRow(Sheet sheet, int rowNum, String label, int value) {
+        Row r = sheet.createRow(rowNum);
+        r.createCell(0).setCellValue(label);
+        r.createCell(1).setCellValue(value);
+        return rowNum + 1;
+    }
+
+    // =========================
+    // HEADER
+    // =========================
+    private static int writeHeader(Sheet sheet, List<String> columns) {
+        Row header = sheet.createRow(0);
+        int c = 0;
+
+        header.createCell(c++).setCellValue("ROW_KEY");
+        header.createCell(c++).setCellValue("SIDE");
+
+        for (String col : columns) {
+            header.createCell(c++).setCellValue(col);
+        }
+        return 1;
+    }
+
+    // =========================
     // CELL WRITERS
     // =========================
-
     private static void writeBaseCells(Row row, String rowKey, String side) {
         row.createCell(0).setCellValue(rowKey);
         row.createCell(1).setCellValue(side);
@@ -148,7 +229,7 @@ public class ExcelReportWriter {
         int c = startCol;
         for (String col : columns) {
             Object v = data != null ? data.get(col) : null;
-            row.createCell(c++).setCellValue(String.valueOf(v));
+            row.createCell(c++).setCellValue(v == null ? "" : v.toString());
         }
     }
 
@@ -157,15 +238,13 @@ public class ExcelReportWriter {
             List<String> columns,
             Map<String, Object> data,
             Map<String, Boolean> cellDiff,
-            Map<String, CellStyle> styles,
-            boolean isSource
+            Map<String, CellStyle> styles
     ) {
         int c = 2;
         for (String col : columns) {
-
             Cell cell = row.createCell(c++);
             Object v = data != null ? data.get(col) : null;
-            cell.setCellValue(String.valueOf(v));
+            cell.setCellValue(v == null ? "" : v.toString());
 
             if (cellDiff != null && Boolean.TRUE.equals(cellDiff.get(col))) {
                 cell.setCellStyle(styles.get("CELL_MISMATCH"));
@@ -176,16 +255,13 @@ public class ExcelReportWriter {
     // =========================
     // STYLES
     // =========================
-
     private static Map<String, CellStyle> createStyles(Workbook wb) {
         Map<String, CellStyle> s = new HashMap<>();
-
         s.put("ONLY_SRC", style(wb, IndexedColors.LIGHT_YELLOW));
         s.put("ONLY_TGT", style(wb, IndexedColors.LIGHT_ORANGE));
         s.put("SRC_ROW", style(wb, IndexedColors.PALE_BLUE));
         s.put("TGT_ROW", style(wb, IndexedColors.LAVENDER));
         s.put("CELL_MISMATCH", style(wb, IndexedColors.ROSE));
-
         return s;
     }
 
@@ -200,6 +276,12 @@ public class ExcelReportWriter {
         for (int i = 0; i <= maxCol; i++) {
             Cell c = row.getCell(i);
             if (c != null) c.setCellStyle(style);
+        }
+    }
+
+    private static void autoSize(Sheet sheet, int totalCols) {
+        for (int i = 0; i < totalCols; i++) {
+            sheet.autoSizeColumn(i);
         }
     }
 }
