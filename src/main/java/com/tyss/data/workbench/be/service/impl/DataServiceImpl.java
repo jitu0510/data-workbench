@@ -60,6 +60,7 @@ public class DataServiceImpl implements DataService {
             return ResponseUtil.getOkResponse(parameters);
 
         } catch (Exception e) {
+            e.printStackTrace();
             return ResponseUtil.getBadRequestResponse("SQL query is incorrect: " + e.getMessage());
         }
     }

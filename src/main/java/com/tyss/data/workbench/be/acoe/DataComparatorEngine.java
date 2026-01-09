@@ -1,9 +1,11 @@
 package com.tyss.data.workbench.be.acoe;
 
+import com.amazonaws.services.dynamodbv2.xspec.S;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
+import lombok.extern.slf4j.Slf4j;
 import org.bson.BsonArray;
 import org.bson.BsonDocument;
 import org.bson.Document;
@@ -17,6 +19,7 @@ import java.util.*;
 import java.util.Date;
 
 @Service
+@Slf4j
 public class DataComparatorEngine {
 
     private static final Set<String> SYSTEM_COLUMNS = Set.of(
@@ -58,9 +61,10 @@ public class DataComparatorEngine {
         if ("mongodb".equalsIgnoreCase(params.getSourceConnection().getSourceType())) {
             // Mongo: JOIN keys must come from mapping list
             joinKeys = List.of(
-                    "customer_id",
-                    "order_id",
-                    "payment_id"
+                    "employee_id",
+                    "department_id",
+                    "timesheet_id"
+
             );
 
         } else {
@@ -85,13 +89,13 @@ public class DataComparatorEngine {
         // 3️⃣ Compare rows using JOIN keys
         // ------------------------------------
         if (!joinKeys.isEmpty()) {
-            return JoinKeyRowComparator.compare(
+            return UnifiedRowComparator.compareByJoinKeys(
                     source,
                     target,
                     joinKeys
             );
         } else {
-            return PrimaryKeyRowComparator.compare(
+            return UnifiedRowComparator.compareByPrimaryKey(
                     source,
                     target,
                     params.getSourcePrimaryKey().toLowerCase(),
@@ -125,32 +129,118 @@ public class DataComparatorEngine {
             String query
     ) throws Exception {
 
-        Class.forName(cfg.getDriverClassName());
+        final int MAX_RETRIES = 3;
+        final long BACKOFF_MS = 2000;
 
-        try (Connection con = DriverManager.getConnection(
-                cfg.getUrl(),
-                cfg.getUsername(),
-                cfg.getPassword());
-             Statement st = con.createStatement();
-             ResultSet rs = st.executeQuery(query)) {
+        int attempt = 0;
 
-            List<Map<String, Object>> rows = new ArrayList<>();
-            ResultSetMetaData md = rs.getMetaData();
+        while (true) {
+            attempt++;
 
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                for (int i = 1; i <= md.getColumnCount(); i++) {
-                    row.put(
-                            md.getColumnLabel(i).toLowerCase(),
-                            rs.getObject(i)
-                    );
-                }
-                rows.add(row);
+            try {
+                return fetchOnce(cfg, query);
             }
-          //  System.out.println(rows);
-            return rows;
+            catch (SQLException e) {
+
+                if (!isRetryable(e) || attempt >= MAX_RETRIES) {
+                    log.error("JDBC fetch failed after {} attempts", attempt, e);
+                    throw e;
+                }
+
+                log.warn(
+                        "Transient JDBC error (attempt {}/{}). Retrying in {} ms. Reason: {}",
+                        attempt,
+                        MAX_RETRIES,
+                        BACKOFF_MS,
+                        e.getMessage()
+                );
+
+                Thread.sleep(BACKOFF_MS * attempt); // exponential-ish backoff
+            }
         }
     }
+
+    private static boolean isRetryable(SQLException e) {
+
+        // JDBC recoverable
+        if (e instanceof java.sql.SQLRecoverableException) {
+            return true;
+        }
+
+        String sqlState = e.getSQLState();
+        int errorCode = e.getErrorCode();
+        String msg = e.getMessage().toLowerCase();
+
+        return
+                // Network / IO
+                msg.contains("connection reset") ||
+                        msg.contains("socket") ||
+                        msg.contains("broken pipe") ||
+
+                        // SQLState class 08 = connection exception
+                        (sqlState != null && sqlState.startsWith("08")) ||
+
+                        // Common vendor signals
+                        errorCode == 17002 ||  // Oracle IO error
+                        errorCode == 0;        // Some drivers use 0 for network failure
+    }
+
+
+    private List<Map<String, Object>> fetchOnce(
+            ConnectionConfig cfg,
+            String query
+    ) throws Exception {
+
+        Class.forName(cfg.getDriverClassName());
+
+        Properties props = new Properties();
+        props.put("user", cfg.getUsername());
+        props.put("password", cfg.getPassword());
+
+        // Generic timeouts (safe for most drivers)
+        props.put("connectTimeout", "30000");
+        props.put("socketTimeout", "300000");
+
+        // Oracle-specific (ignored by others)
+        props.put("oracle.net.CONNECT_TIMEOUT", "30000");
+        props.put("oracle.jdbc.ReadTimeout", "300000");
+
+        try (Connection con = DriverManager.getConnection(cfg.getUrl(), props)) {
+
+            con.setAutoCommit(false);
+
+            try (Statement st = con.createStatement(
+                    ResultSet.TYPE_FORWARD_ONLY,
+                    ResultSet.CONCUR_READ_ONLY
+            )) {
+
+                st.setFetchSize(500);
+
+                try (ResultSet rs = st.executeQuery(query)) {
+
+                    List<Map<String, Object>> rows = new ArrayList<>();
+                    ResultSetMetaData md = rs.getMetaData();
+                    int colCount = md.getColumnCount();
+
+                    while (rs.next()) {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        for (int i = 1; i <= colCount; i++) {
+                            String label = md.getColumnLabel(i);
+                            row.put(
+                                    label == null ? null : label.toLowerCase(),
+                                    rs.getObject(i)
+                            );
+                        }
+                        rows.add(row);
+                    }
+                    return rows;
+                }
+            }
+        }
+    }
+
+
+
 
     /**
      * Mongo fetch (aggregation pipeline)

@@ -8,8 +8,7 @@ import com.tyss.data.workbench.be.data.model.entities.TestCase;
 import com.tyss.data.workbench.be.data.model.entities.User;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 public class ComparatorExecutionService {
@@ -70,6 +69,20 @@ public class ComparatorExecutionService {
 
         result.setCreateEntity(user.getUsername(), user.getEmail());
         result.setModifiedEntity(user.getUsername(), user.getEmail());
+
+        Map map = new LinkedHashMap<String, Object>();
+        map.put("datasetARecordCount", 100);
+        map.put("datasetBRecordCount", 95);
+        map.put("matchingRecordDatasetA", 90);
+        map.put("matchingRecordDatasetB", 90);
+        map.put("missingInTarget", new ArrayList<>());
+        map.put("extraInTarget", new ArrayList<>());
+        map.put("mismatchedData", new ArrayList<>());
+
+        result.setExecutionDuration(10000L);
+
+
+        result.setResults(map);
 
         return result;
     }

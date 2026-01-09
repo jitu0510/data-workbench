@@ -7,7 +7,7 @@ import java.util.Random;
 
 public class CustomerCsvGenerator {
 
-    private static final int RECORD_COUNT = 100_000;
+    private static final int RECORD_COUNT = 1000000;
 
     private static final String[] FIRST_NAMES = {
             "Amit", "Ravi", "Suresh", "Rahul", "Kiran",
@@ -28,7 +28,7 @@ public class CustomerCsvGenerator {
 
     public static void main(String[] args) throws IOException {
 
-        String fileName = "customers_100k.csv";
+        String fileName = "customers_1000k.csv";
         Random random = new Random();
 
         try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
