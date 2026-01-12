@@ -22,10 +22,30 @@
         <jersey.version>2.36</jersey.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
-        <apache-spark.version>3.3.3</apache-spark.version>
+        <apache-spark.version>3.5.1</apache-spark.version>
         <hadoop.version>3.3.4</hadoop.version>
     </properties>
     <dependencies>
+
+        <dependency>
+            <groupId>org.antlr</groupId>
+            <artifactId>antlr4-runtime</artifactId>
+            <version>4.9.3</version> <!-- works with Spark 3.5.x -->
+        </dependency>
+
+        <dependency>
+            <groupId>org.codehaus.janino</groupId>
+            <artifactId>janino</artifactId>
+            <version>3.1.9</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.codehaus.janino</groupId>
+            <artifactId>commons-compiler</artifactId>
+            <version>3.1.9</version>
+        </dependency>
+
+
 
         <dependency>
             <groupId>org.apache.poi</groupId>
@@ -130,16 +150,7 @@
             </exclusions>
         </dependency>
 
-        <dependency>
-            <groupId>org.codehaus.janino</groupId>
-            <artifactId>commons-compiler</artifactId>
-            <version>3.0.16</version>
-        </dependency>
-        <dependency>
-            <groupId>org.codehaus.janino</groupId>
-            <artifactId>janino</artifactId>
-            <version>3.0.16</version>
-        </dependency>
+
 
 
 
@@ -426,6 +437,10 @@
                         --add-opens java.base/java.lang=ALL-UNNAMED
                         --add-opens java.base/java.io=ALL-UNNAMED
                         --add-opens java.base/sun.nio.ch=ALL-UNNAMED
+
+                        --add-opens=java.base/java.util=ALL-UNNAMED
+
+                        --add-opens=java.base/sun.security.action=ALL-UNNAMED
                     </jvmArguments>
                     <excludes>
                         <exclude>

@@ -57,6 +57,8 @@ public class ComparatorExecutionService {
                         comparisonResults
                 );
 
+        HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
+
         // ------------------------------------
         // 4️⃣ Build Result entity
         // ------------------------------------
