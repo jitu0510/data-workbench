@@ -18,10 +18,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
 import java.util.UUID;
 
 @Service
@@ -45,8 +42,6 @@ public class AmazonClientServiceImpl implements AmazonClientService {
         this.s3client = new AmazonS3Client(credentials);
         this.s3client.setRegion(Region.getRegion(Regions.fromName(region)));
     }
-
-
 
     @Override
     public String uploadWorkbookToS3(Workbook workbook) {
@@ -78,4 +73,25 @@ public class AmazonClientServiceImpl implements AmazonClientService {
             return outputStream.toByteArray();
         }
     }
+
+    @Override
+    public String uploadFileFromLocalPath(String localFilePath) {
+        File file = new File(localFilePath);
+
+        if (!file.exists()) {
+            throw new RuntimeException("File not found at path: " + localFilePath);
+        }
+
+        String s3FileName = file.getName();
+        try {
+            PutObjectRequest putObjectRequest =
+                    new PutObjectRequest(bucketName, s3FileName, file);
+
+            s3client.putObject(putObjectRequest);
+            return s3FileName;
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to upload file to S3", e);
+        }
+    }
+
 }

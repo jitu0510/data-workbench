@@ -11,8 +11,10 @@ import org.bson.BsonDocument;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.io.FileReader;
 import java.sql.*;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -21,6 +23,9 @@ import java.util.Date;
 @Service
 @Slf4j
 public class DataComparatorEngine {
+
+    @Autowired
+    private FileDataReader fileDataReader;
 
     private static final Set<String> SYSTEM_COLUMNS = Set.of(
             "_id",
@@ -111,15 +116,52 @@ public class DataComparatorEngine {
      */
     public List<Map<String, Object>> fetchData(
             ConnectionConfig cfg,
-            Object query
+            Object queryOrFile
     ) throws Exception {
 
-        if ("mongodb".equalsIgnoreCase(cfg.getSourceType())) {
-            return fetchFromMongo(cfg, query);
-        } else {
-            return fetchFromJdbc(cfg, (String) query);
+        switch (cfg.getSourceType().toLowerCase()) {
+
+            case "mongodb":
+                return fetchFromMongo(cfg, queryOrFile);
+
+            case "file":
+                return fetchFromFile(cfg, queryOrFile);
+
+            default:
+                return fetchFromJdbc(cfg, (String) queryOrFile);
         }
     }
+
+    private List<Map<String, Object>> fetchFromFile(
+            ConnectionConfig cfg,
+            Object filePathObj
+    ) throws Exception {
+
+       // String filePath = (String) filePathObj;
+        String filePath = cfg.getFileName();
+
+        switch (cfg.getFileType().toLowerCase()) {
+            case "csv":
+                return fileDataReader.readCsv(filePath);
+
+            case "excel":
+                return fileDataReader.readExcel(filePath);
+
+            case "json":
+                return fileDataReader.readJson(filePath);
+
+            default:
+                throw new IllegalArgumentException("Unsupported file type");
+        }
+    }
+
+
+
+
+
+
+
+
 
     /**
      * JDBC fetch
@@ -261,7 +303,6 @@ public class DataComparatorEngine {
         List<?> stages = (List<?>) pipelineObj;
 
         for (Object stage : stages) {
-
             @SuppressWarnings("unchecked")
             Map<String, Object> stageMap = (Map<String, Object>) stage;
 

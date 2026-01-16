@@ -216,6 +216,8 @@ public class TestCaseServiceImpl implements TestCaseService {
     public ResponseEntity<ApiResponse> execute1(String testCaseId, String userId) {
         long st = System.currentTimeMillis();
         TestCase testCase = testCaseDao.findById(testCaseId);
+        String projectId = testCase.getProjectId();
+
         if (testCase == null) {
             return ResponseUtil.getBadRequestResponse("TestCase not found");
         }
@@ -237,7 +239,7 @@ public class TestCaseServiceImpl implements TestCaseService {
 
             if ("comparator".equalsIgnoreCase(testCase.getType())) {
 
-                // 🔥 THIS is the new call
+                // THIS is the new call
                 result = comparatorExecutionService.executeComparator(
                         testCase, project, user
                 );
@@ -254,6 +256,17 @@ public class TestCaseServiceImpl implements TestCaseService {
             }
             long et = System.currentTimeMillis();
             System.out.println("Total time taken in ms: "+(et-st));
+            if (Objects.nonNull(result)) {
+                result.setTestCaseId(testCase.getId());
+                result.setProjectName(project.getProjectName());
+                result.setProjectId(projectId);
+                result.setCreateEntity(user.getUsername(), user.getEmail());
+                result.setModifiedEntity(user.getUsername(), user.getEmail());
+                result.setProjectName(project.getProjectName());
+                result.setExecutionId(sequenceUtil.generateSequence());
+                result = resultDao.saveResult(result);
+                return ResponseUtil.getOkResponse(result);
+            }
             return ResponseUtil.getOkResponse(result);
 
 

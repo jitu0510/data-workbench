@@ -19,6 +19,9 @@ public class ConnectionConfig {
 
     private String databaseName;
 
+    private String fileType; //for File
+    private String fileName; //for File
+
     private String collectionName; //for mongodb
 }
 

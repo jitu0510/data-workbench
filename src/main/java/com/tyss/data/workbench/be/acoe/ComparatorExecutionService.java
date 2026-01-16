@@ -44,23 +44,25 @@ public class ComparatorExecutionService {
                 );
 
         // ------------------------------------
-        // 2️⃣ Run comparison (engine handles everything)
+        //  Run comparison (engine handles everything)
         // ------------------------------------
         List<RowComparisonResult> comparisonResults =
                 dataComparatorEngine.run(params, comparator);
 
         // ------------------------------------
-        // 3️⃣ Generate Excel report
+        //  Generate Excel report
         // ------------------------------------
-        String reportPath =
-                ExcelReportWriter.writeJoinKeyDiffReport(
-                        comparisonResults
-                );
 
-        HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
+//         ExcelReportWriter.writeJoinKeyDiffReport(
+//                        comparisonResults
+//                );
+
+        String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults);
+
+       // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
 
         // ------------------------------------
-        // 4️⃣ Build Result entity
+        // Build Result entity
         // ------------------------------------
         Result result = new Result();
         result.setTestCaseId(testCase.getId());

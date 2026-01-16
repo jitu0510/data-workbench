@@ -35,9 +35,9 @@ logging:
             tyss: INFO
 
 amazonProperties:
-    accessKey: AKIAUHR7WC744SPSK6VX
-    secretKey: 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
-    bucketName: springboot-1322
+    accessKey: AKIARXE77VQCILAGJBCU
+    secretKey: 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
+    bucketName: fireflink-demo
     region: ap-south-1
 
 

@@ -4,7 +4,7 @@ import org.bson.Document;
 import org.bson.types.ObjectId;
 
 import java.math.BigDecimal;
-import java.time.ZoneOffset;
+import java.sql.Timestamp;
 import java.util.*;
 
 public class UnifiedRowComparator {
@@ -47,7 +47,7 @@ public class UnifiedRowComparator {
     }
 
     // =====================================================
-    // CORE COMPARISON (SHARED)
+    // CORE COMPARISON
     // =====================================================
     private static List<RowComparisonResult> compareIndexed(
             Map<Object, Map<String, Object>> srcIndex,
@@ -57,9 +57,8 @@ public class UnifiedRowComparator {
         List<RowComparisonResult> results =
                 new ArrayList<>(srcIndex.size() + tgtIndex.size());
 
-        Set<Object> seen = new HashSet<>();
+        Set<Object> seen = new HashSet<>(srcIndex.size() * 2);
 
-        // SOURCE → TARGET
         for (var e : srcIndex.entrySet()) {
 
             Object key = e.getKey();
@@ -74,19 +73,31 @@ public class UnifiedRowComparator {
                         )
                 );
             } else {
-                results.add(
-                        RowComparisonResult.matched(
-                                key.toString(),
-                                sRow,
-                                tRow,
-                                computeCellDiff(sRow, tRow)
-                        )
-                );
+                // ✅ SAFE equality check (works for file + DB)
+                if (sRow.equals(tRow)) {
+                    results.add(
+                            RowComparisonResult.matched(
+                                    key.toString(),
+                                    sRow,
+                                    tRow,
+                                    Collections.emptyMap()
+                            )
+                    );
+                } else {
+                    results.add(
+                            RowComparisonResult.matched(
+                                    key.toString(),
+                                    sRow,
+                                    tRow,
+                                    computeCellDiff(sRow, tRow)
+                            )
+                    );
+                }
             }
             seen.add(key);
         }
 
-        // TARGET only
+        // TARGET ONLY
         for (var e : tgtIndex.entrySet()) {
             if (!seen.contains(e.getKey())) {
                 results.add(
@@ -109,47 +120,39 @@ public class UnifiedRowComparator {
             List<Map<String, Object>> rows,
             String pk
     ) {
-        Map<Object, Map<String, Object>> index = new LinkedHashMap<>();
 
-        for (Map<String, Object> row : rows) {
-            Object rawPk = row.get(pk);
-            Object normPk = normalizeKey(rawPk);
-
-            if (normPk != null) {
-                index.put(normPk, row);
-            }
-        }
-        return index;
-    }
-
-
-    private static Object normalizeKey(Object value) {
-        if (value == null) return null;
-
-        if (value instanceof Number n)
-            return new BigDecimal(n.toString()).stripTrailingZeros();
-
-        if (value instanceof java.sql.Date d)
-            return d.toLocalDate();
-
-        if (value instanceof java.sql.Timestamp ts)
-            return ts.toInstant().toEpochMilli();
-
-        return value.toString();
-    }
-
-
-    private static Map<Object, Map<String, Object>> indexByJoinKeys(
-            List<Map<String, Object>> rows,
-            List<String> keys
-    ) {
         Map<Object, Map<String, Object>> index =
                 new LinkedHashMap<>(rows.size() * 2);
 
         for (Map<String, Object> row : rows) {
 
+            Object rawPk = row.get(pk);
+            Object normPk = normalizeKey(rawPk);
+
+            if (normPk == null) continue;
+
+            Map<String, Object> normalizedRow = normalizeRow(row);
+
+            if (index.put(normPk, normalizedRow) != null) {
+                throw new IllegalStateException(
+                        "Duplicate primary key detected: " + normPk
+                );
+            }
+        }
+        return index;
+    }
+
+    private static Map<Object, Map<String, Object>> indexByJoinKeys(
+            List<Map<String, Object>> rows,
+            List<String> keys
+    ) {
+
+        Map<Object, Map<String, Object>> index =
+                new LinkedHashMap<>(rows.size() * 2);
+
+        for (Map<String, Object> row : rows) {
             JoinKey key = new JoinKey(keys, row);
-            index.put(key, row);
+            index.put(key, normalizeRow(row));
         }
         return index;
     }
@@ -168,64 +171,115 @@ public class UnifiedRowComparator {
         for (var e : source.entrySet()) {
 
             String col = e.getKey();
-            Object sVal = normalize(e.getValue());
-            Object tVal = normalize(target.get(col));
+            Object sVal = e.getValue();
+            Object tVal = target.get(col);
 
-            boolean mismatch;
-            if (sVal instanceof BigDecimal && tVal instanceof BigDecimal) {
-                mismatch = ((BigDecimal) sVal)
-                        .compareTo((BigDecimal) tVal) != 0;
-            } else {
-                mismatch = !Objects.equals(sVal, tVal);
+            // Exact match
+            if (Objects.equals(sVal, tVal)) {
+                diff.put(col, false);
+                continue;
             }
 
-            diff.put(col, mismatch);
-        }
+            // ✅ Numeric compare using compareTo
+            if (sVal instanceof BigDecimal s &&
+                    tVal instanceof BigDecimal t &&
+                    s.compareTo(t) == 0) {
 
+                diff.put(col, false);
+                continue;
+            }
+
+            diff.put(col, true);
+        }
         return diff;
     }
 
+
     // =====================================================
-    // NORMALIZATION (SHARED)
+    // NORMALIZATION
     // =====================================================
-    private static Object normalize(Object value) {
+    private static Map<String, Object> normalizeRow(
+            Map<String, Object> row
+    ) {
+
+        Map<String, Object> norm =
+                new LinkedHashMap<>(row.size());
+
+        for (var e : row.entrySet()) {
+            norm.put(e.getKey(), normalizeValue(e.getValue()));
+        }
+        return norm;
+    }
+
+    private static Object normalizeKey(Object value) {
 
         if (value == null) return null;
 
-        // ---------- DATE-ONLY NORMALIZATION (STRING) ----------
-        if (value instanceof java.sql.Date d) {
-            return d.toLocalDate().toString(); // yyyy-MM-dd
+        // ✅ CRITICAL FIX: numeric strings from files
+        if (value instanceof String s) {
+            s = s.trim();
+            if (s.matches("-?\\d+(\\.\\d+)?")) {
+                return new BigDecimal(s).stripTrailingZeros().toPlainString();
+            }
+            return s;
         }
 
-        if (value instanceof java.sql.Timestamp ts) {
-            return ts.toLocalDateTime()
-                    .toLocalDate()
-                    .toString(); // yyyy-MM-dd
-        }
-
-        if (value instanceof java.util.Date d) {
-            return d.toInstant()
-                    .atZone(java.time.ZoneId.systemDefault())
-                    .toLocalDate()
-                    .toString(); // yyyy-MM-dd
-        }
-
-        // ---------- OTHER TYPES ----------
-        if (value instanceof ObjectId)
-            return value.toString();
+        if (value instanceof BigDecimal bd)
+            return bd.stripTrailingZeros().toPlainString();
 
         if (value instanceof Number n)
-            return new BigDecimal(n.toString()).stripTrailingZeros();
+            return new BigDecimal(n.toString()).stripTrailingZeros().toPlainString();
+
+        if (value instanceof java.sql.Date d)
+            return d.toLocalDate();
+
+        if (value instanceof Timestamp ts)
+            return ts.toInstant().toEpochMilli();
+
+        return value;
+    }
+
+    private static Object normalizeValue(Object value) {
+
+        if (value == null) return null;
+
+        if (value instanceof String s) {
+            s = s.trim();
+            if (s.matches("-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?")) {
+                // Normalize numeric strings
+                return new BigDecimal(s).stripTrailingZeros().toPlainString();
+            }
+            return s;
+        }
+
+        if (value instanceof BigDecimal bd)
+            return bd.stripTrailingZeros().toPlainString();
+
+        if (value instanceof Number n)
+            return new BigDecimal(n.toString()).stripTrailingZeros().toPlainString();
+
+        if (value instanceof java.sql.Date d)
+            return d.toLocalDate().toString();
+
+        if (value instanceof Timestamp ts)
+            return ts.toInstant().toEpochMilli();
+
+        if (value instanceof java.util.Date d)
+            return d.toInstant().toEpochMilli();
+
+        if (value instanceof ObjectId)
+            return value.toString();
 
         if (value instanceof Document)
             return ((Document) value).toJson();
 
-        return value.toString();
+        return value;
     }
 
 
+
     // =====================================================
-    // JOIN KEY VALUE OBJECT (FAST + SAFE)
+    // JOIN KEY VALUE OBJECT
     // =====================================================
     private static final class JoinKey {
 
@@ -234,11 +288,10 @@ public class UnifiedRowComparator {
         JoinKey(List<String> keys, Map<String, Object> row) {
             List<Object> v = new ArrayList<>(keys.size());
             for (String k : keys) {
-                v.add(normalizeKey(row.get(k))); // 🔥 normalize here
+                v.add(normalizeKey(row.get(k)));
             }
             this.values = Collections.unmodifiableList(v);
         }
-
 
         @Override
         public boolean equals(Object o) {
@@ -254,7 +307,7 @@ public class UnifiedRowComparator {
 
         @Override
         public String toString() {
-            return String.valueOf(values);
+            return values.toString();
         }
     }
 }

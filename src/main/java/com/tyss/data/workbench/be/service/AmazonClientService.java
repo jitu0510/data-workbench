@@ -6,6 +6,6 @@ import java.io.IOException;
 
 public interface AmazonClientService {
     String uploadWorkbookToS3(Workbook workbook) throws IOException;
-
     byte[] downloadWorkbookAsBytesFromS3(String fileName) throws IOException;
+    String uploadFileFromLocalPath(String localFilePath);
 }

@@ -2,7 +2,7 @@ package com.tyss.data.workbench.be.acoe;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -27,18 +27,18 @@ public class ExcelReportWriter {
         File dir = new File(BASE_DIR);
         if (!dir.exists()) dir.mkdirs();
 
-        Workbook wb = new XSSFWorkbook();
+        // 🔥 STREAMING WORKBOOK (BIGGEST WIN)
+        SXSSFWorkbook wb = new SXSSFWorkbook(200);
+        wb.setCompressTempFiles(true);
+
         Map<String, CellStyle> styles = createStyles(wb);
 
         // -------------------------
         // Summary counts
         // -------------------------
-        int totalSource = 0;
-        int totalTarget = 0;
-        int matched = 0;
-        int mismatched = 0;
-        int onlySource = 0;
-        int onlyTarget = 0;
+        int totalSource = 0, totalTarget = 0;
+        int matched = 0, mismatched = 0;
+        int onlySource = 0, onlyTarget = 0;
 
         for (RowComparisonResult r : results) {
             switch (r.type) {
@@ -78,6 +78,12 @@ public class ExcelReportWriter {
         }
         List<String> columns = new ArrayList<>(columnSet);
 
+        // Column index cache
+        Map<String, Integer> columnIndex = new HashMap<>();
+        for (int i = 0; i < columns.size(); i++) {
+            columnIndex.put(columns.get(i), DATA_START_COL + i);
+        }
+
         // -------------------------
         // Create sheets
         // -------------------------
@@ -101,7 +107,6 @@ public class ExcelReportWriter {
         int srcRowNum = writeHeader(onlySourceSheet, columns);
         int tgtRowNum = writeHeader(onlyTargetSheet, columns);
 
-        // Freeze key columns
         compareSheet.createFreezePane(DATA_START_COL, 1);
 
         // -------------------------
@@ -109,25 +114,24 @@ public class ExcelReportWriter {
         // -------------------------
         for (RowComparisonResult r : results) {
 
-            // ONLY IN SOURCE
             if (r.type == RowComparisonResult.Type.ONLY_IN_SOURCE) {
                 Row row = onlySourceSheet.createRow(srcRowNum++);
                 writeBaseCells(row, r.rowKey, "SOURCE", "ONLY_IN_SOURCE");
-                writeRowValues(row, columns, r.sourceRow, DATA_START_COL);
-                applyRowStyle(row, styles.get("ONLY_SRC"), columns.size() + DATA_START_COL);
+                writeRowValues(row, columns, r.sourceRow, columnIndex);
+                applyFullRowStyle(row, styles.get("ONLY_SRC"),
+                        DATA_START_COL + columns.size() - 1);
                 continue;
             }
 
-            // ONLY IN TARGET
             if (r.type == RowComparisonResult.Type.ONLY_IN_TARGET) {
                 Row row = onlyTargetSheet.createRow(tgtRowNum++);
                 writeBaseCells(row, r.rowKey, "TARGET", "ONLY_IN_TARGET");
-                writeRowValues(row, columns, r.targetRow, DATA_START_COL);
-                applyRowStyle(row, styles.get("ONLY_TGT"), columns.size() + DATA_START_COL);
+                writeRowValues(row, columns, r.targetRow, columnIndex);
+                applyFullRowStyle(row, styles.get("ONLY_TGT"),
+                        DATA_START_COL + columns.size() - 1);
                 continue;
             }
 
-            // MATCHED / MISMATCHED
             boolean hasMismatch =
                     r.cellDiff != null &&
                             r.cellDiff.values().stream().anyMatch(Boolean.TRUE::equals);
@@ -136,18 +140,16 @@ public class ExcelReportWriter {
 
             Row srcRow = compareSheet.createRow(compareRowNum++);
             writeBaseCells(srcRow, r.rowKey, "SOURCE", status);
-            applyRowStyle(srcRow, styles.get("SRC_ROW"), columns.size() + DATA_START_COL);
-            writeComparedRow(srcRow, columns, r.sourceRow, r.cellDiff, styles);
+            applyBaseStyle(srcRow, styles.get("SRC_ROW"));
+            writeComparedRow(srcRow, r.sourceRow, r.cellDiff, columnIndex, styles);
 
             Row tgtRow = compareSheet.createRow(compareRowNum++);
             writeBaseCells(tgtRow, r.rowKey, "TARGET", status);
-            applyRowStyle(tgtRow, styles.get("TGT_ROW"), columns.size() + DATA_START_COL);
-            writeComparedRow(tgtRow, columns, r.targetRow, r.cellDiff, styles);
-
-            compareRowNum++; // spacer
+            applyBaseStyle(tgtRow, styles.get("TGT_ROW"));
+            writeComparedRow(tgtRow, r.targetRow, r.cellDiff, columnIndex, styles);
+            compareRowNum++; // EMPTY ROW AFTER EACH PAIR
         }
 
-        // Auto-filter for fast searching
         compareSheet.setAutoFilter(
                 new CellRangeAddress(
                         0,
@@ -157,11 +159,11 @@ public class ExcelReportWriter {
                 )
         );
 
-        // Auto-size
-        autoSize(summarySheet, 2);
-        autoSize(compareSheet, columns.size() + DATA_START_COL);
-        autoSize(onlySourceSheet, columns.size() + DATA_START_COL);
-        autoSize(onlyTargetSheet, columns.size() + DATA_START_COL);
+        // Fixed column widths (FAST)
+        setColumnWidths(summarySheet, 2);
+        setColumnWidths(compareSheet, columns.size() + DATA_START_COL);
+        setColumnWidths(onlySourceSheet, columns.size() + DATA_START_COL);
+        setColumnWidths(onlyTargetSheet, columns.size() + DATA_START_COL);
 
         String path =
                 BASE_DIR + "\\join_key_cell_diff_" + System.currentTimeMillis() + ".xlsx";
@@ -169,13 +171,14 @@ public class ExcelReportWriter {
         try (FileOutputStream fos = new FileOutputStream(path)) {
             wb.write(fos);
         }
+        wb.dispose(); // IMPORTANT
         wb.close();
 
         return path;
     }
 
     // ======================================================
-    // SUMMARY SHEET
+    // SUMMARY
     // ======================================================
     private static void writeSummarySheet(
             Sheet sheet,
@@ -234,12 +237,7 @@ public class ExcelReportWriter {
     // ======================================================
     // CELL WRITERS
     // ======================================================
-    private static void writeBaseCells(
-            Row row,
-            String rowKey,
-            String side,
-            String status
-    ) {
+    private static void writeBaseCells(Row row, String rowKey, String side, String status) {
         row.createCell(COL_ROW_KEY).setCellValue(rowKey);
         row.createCell(COL_SIDE).setCellValue(side);
         row.createCell(COL_STATUS).setCellValue(status);
@@ -249,29 +247,35 @@ public class ExcelReportWriter {
             Row row,
             List<String> columns,
             Map<String, Object> data,
-            int startCol
+            Map<String, Integer> columnIndex
     ) {
-        int c = startCol;
+        if (data == null) return;
         for (String col : columns) {
-            Object v = data != null ? data.get(col) : null;
-            row.createCell(c++).setCellValue(v == null ? "" : v.toString());
+            Integer idx = columnIndex.get(col);
+            if (idx != null) {
+                Object v = data.get(col);
+                row.createCell(idx).setCellValue(v == null ? "" : v.toString());
+            }
         }
     }
 
     private static void writeComparedRow(
             Row row,
-            List<String> columns,
             Map<String, Object> data,
             Map<String, Boolean> cellDiff,
+            Map<String, Integer> columnIndex,
             Map<String, CellStyle> styles
     ) {
-        int c = DATA_START_COL;
-        for (String col : columns) {
-            Cell cell = row.createCell(c++);
-            Object v = data != null ? data.get(col) : null;
-            cell.setCellValue(v == null ? "" : v.toString());
+        if (data == null) return;
 
-            if (cellDiff != null && Boolean.TRUE.equals(cellDiff.get(col))) {
+        for (Map.Entry<String, Object> e : data.entrySet()) {
+            Integer idx = columnIndex.get(e.getKey());
+            if (idx == null) continue;
+
+            Cell cell = row.createCell(idx);
+            cell.setCellValue(e.getValue() == null ? "" : e.getValue().toString());
+
+            if (cellDiff != null && Boolean.TRUE.equals(cellDiff.get(e.getKey()))) {
                 cell.setCellStyle(styles.get("CELL_MISMATCH"));
             }
         }
@@ -297,16 +301,27 @@ public class ExcelReportWriter {
         return s;
     }
 
-    private static void applyRowStyle(Row row, CellStyle style, int maxCol) {
-        for (int i = 0; i <= maxCol; i++) {
+    private static void applyBaseStyle(Row row, CellStyle style) {
+        for (int i = 0; i <= COL_STATUS; i++) {
             Cell c = row.getCell(i);
             if (c != null) c.setCellStyle(style);
         }
     }
 
-    private static void autoSize(Sheet sheet, int totalCols) {
+    private static void setColumnWidths(Sheet sheet, int totalCols) {
         for (int i = 0; i < totalCols; i++) {
-            sheet.autoSizeColumn(i);
+            sheet.setColumnWidth(i, 5000);
         }
     }
+
+    private static void applyFullRowStyle(Row row, CellStyle style, int maxCol) {
+        for (int i = 0; i <= maxCol; i++) {
+            Cell c = row.getCell(i);
+            if (c == null) {
+                c = row.createCell(i);
+            }
+            c.setCellStyle(style);
+        }
+    }
+
 }
