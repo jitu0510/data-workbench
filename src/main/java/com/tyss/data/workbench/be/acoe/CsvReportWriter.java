@@ -1,11 +1,15 @@
 package com.tyss.data.workbench.be.acoe;
 
 
+import com.tyss.data.workbench.be.acoe.entity.*;
+import org.springframework.stereotype.Service;
+
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.util.*;
 
+@Service
 public class CsvReportWriter {
 
     private static final String BASE_DIR = "C:\\ETL-Reports";
@@ -48,8 +52,94 @@ public class CsvReportWriter {
         writeOnlySource(results, columns, reportDir);
         writeOnlyTarget(results, columns, reportDir);
         writeComparison(results, columns, reportDir);
+        writeMismatchedOnly(results, columns, reportDir);
 
         return reportDir;
+    }
+
+    // ======================================================
+// RELATIONSHIP REPORT
+// ======================================================
+    // ======================================================
+// RELATIONSHIP REPORT (supports composite keys)
+// ======================================================
+    // ======================================================
+// RELATIONSHIP REPORT FROM TREE (RelationshipNode)
+// ======================================================
+    public static void writeRelationshipNodeReport(
+            RelationshipNode root
+    ) throws Exception {
+
+        try (BufferedWriter bw = writer(BASE_DIR, "relationships.csv")) {
+
+            // HEADER
+            bw.write("PARENT_TABLE,CHILD_TABLE,PARENT_COLUMN,CHILD_COLUMN,CONSTRAINT_NAME\n");
+
+            // RECURSIVE WALKER
+            writeNodeRecursive(root, null, bw);
+        }
+    }
+
+    private static void writeNodeRecursive(
+            RelationshipNode current,
+            RelationshipNode parent,
+            BufferedWriter bw
+    ) throws Exception {
+
+        // If parent exists → write relationship row(s)
+        if (parent != null && current.getFkColumns() != null) {
+
+            for (TableRelationship.ColumnMapping map : current.getFkColumns()) {
+
+                bw.write(escape(parent.getTable()));
+                bw.write(",");
+                bw.write(escape(current.getTable()));
+                bw.write(",");
+                bw.write(escape(map.getParentColumn()));
+                bw.write(",");
+                bw.write(escape(map.getChildColumn()));
+                bw.write(",");
+                bw.write(escape(map.getConstraintName()));
+                bw.write("\n");
+            }
+        }
+
+        // Recurse into children
+        if (current.getChildren() != null) {
+            for (RelationshipNode child : current.getChildren()) {
+                writeNodeRecursive(child, current, bw);
+            }
+        }
+    }
+
+
+    public void generateDqReport(
+            List<DqCsvReportRow> csvRows
+
+    ) throws Exception {
+
+        writeCsvReport(csvRows);
+    }
+
+
+    public void writeCsvReport(List<DqCsvReportRow> rows) throws Exception {
+
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(BASE_DIR+ "\\Rules_csv_" + System.currentTimeMillis()+".csv"))) {
+
+            writer.write("Primary Key,Column Name,Value,Valid,Errors");
+            writer.newLine();
+
+            for (DqCsvReportRow r : rows) {
+                writer.write(
+                        escape(String.valueOf(r.getPrimaryKey())) + "," +
+                                escape(r.getColumnName()) + "," +
+                                escape(String.valueOf(r.getValue())) + "," +
+                                (r.isValid() ? "PASS" : "FAIL") + "," +
+                                escape(String.join("; ", r.getErrors()))
+                );
+                writer.newLine();
+            }
+        }
     }
 
     // ======================================================
@@ -198,6 +288,55 @@ public class CsvReportWriter {
             }
         }
     }
+
+    private static void writeMismatchedOnly(
+            List<RowComparisonResult> results,
+            List<String> columns,
+            String dir
+    ) throws Exception {
+
+        try (BufferedWriter bw = writer(dir, "mismatched_only.csv")) {
+
+            writeHeader(bw, columns);
+
+            for (RowComparisonResult r : results) {
+
+                if (r.type != RowComparisonResult.Type.MATCHED) continue;
+
+                boolean hasMismatch =
+                        r.cellDiff != null &&
+                                r.cellDiff.values().stream().anyMatch(Boolean.TRUE::equals);
+
+                if (!hasMismatch) continue;
+
+                String status = "MISMATCHED";
+
+                // SOURCE
+                writeRow(
+                        bw,
+                        r.rowKey,
+                        "SOURCE",
+                        status,
+                        columns,
+                        r.sourceRow
+                );
+
+                // TARGET
+                writeRow(
+                        bw,
+                        r.rowKey,
+                        "TARGET",
+                        status,
+                        columns,
+                        r.targetRow
+                );
+
+                // Spacer
+                bw.write("\n");
+            }
+        }
+    }
+
 
     // ======================================================
     // HELPERS

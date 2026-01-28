@@ -52,7 +52,7 @@ public class TestCaseServiceImpl implements TestCaseService {
     private ComparatorExecutionService comparatorExecutionService;
 
     @Override
-    public ResponseEntity<ApiResponse> exectueTestCase(TestCaseDto testCaseDto) {
+    public ResponseEntity<ApiResponse> exectueTestCase(TestCaseDto testCaseDto) throws Exception {
 
         String projectId = testCaseDto.getProjectId();
         String userId = testCaseDto.getUserId();
@@ -174,7 +174,7 @@ public class TestCaseServiceImpl implements TestCaseService {
     }
 
     @Override
-    public ResponseEntity<ApiResponse> execute(String testCaseId, String userId) {
+    public ResponseEntity<ApiResponse> execute(String testCaseId, String userId) throws Exception {
         TestCase testCase = testCaseDao.findById(testCaseId);
         if (Objects.isNull(testCase)) {
             return ResponseUtil.getBadRequestResponse("TestCase with given Id is not present");
@@ -256,6 +256,7 @@ public class TestCaseServiceImpl implements TestCaseService {
             }
             long et = System.currentTimeMillis();
             System.out.println("Total time taken in ms: "+(et-st));
+            result.setExecutionDuration((et-st));
             if (Objects.nonNull(result)) {
                 result.setTestCaseId(testCase.getId());
                 result.setProjectName(project.getProjectName());
@@ -352,7 +353,6 @@ public class TestCaseServiceImpl implements TestCaseService {
     public ResponseEntity<ApiResponse> getExecutionStatus(List<String> executionIds) {
 
         Map<String, String> executionStatus = new HashMap<>();
-
         mongoTemplate.find(new Query(Criteria.where("executionId").in(executionIds)), Result.class).forEach(result -> executionStatus.put(result.getExecutionId(), result.getExecutionStatus()));
         return ResponseUtil.getOkResponse(executionStatus);
     }

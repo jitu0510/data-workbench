@@ -2,6 +2,8 @@ package com.tyss.data.workbench.be.service.impl;
 
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tyss.data.workbench.be.acoe.*;
+import com.tyss.data.workbench.be.acoe.entity.*;
 import com.tyss.data.workbench.be.dao.ResultDao;
 import com.tyss.data.workbench.be.data.model.dto.FactDto;
 import com.tyss.data.workbench.be.data.model.entities.DataConnection;
@@ -10,15 +12,19 @@ import com.tyss.data.workbench.be.data.model.entities.MetaDataComparisionResult;
 import com.tyss.data.workbench.be.data.model.entities.Result;
 import com.tyss.data.workbench.be.service.AmazonClientService;
 import com.tyss.data.workbench.be.service.CellFormatingService;
+import com.tyss.data.workbench.be.service.DynamicDataSourceService;
+import com.tyss.data.workbench.be.service.JDBCService;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
-import org.apache.spark.sql.Dataset;
-import org.apache.spark.sql.Row;
-import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.*;
+import org.apache.spark.sql.types.StructField;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import javax.sql.DataSource;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -36,7 +42,28 @@ public class DataQualityService {
     private final AmazonClientService amazonClient;
     private final ResultDao resultDao;
 
-    public Result checkQualityOfData(Map<String, Object> parameters, DataQuality dataQuality) {
+    @Autowired
+    private DataProfilingEngine dataProfilingEngine;
+
+    @Autowired
+    private JDBCService jdbcService;
+
+    @Autowired
+    private DynamicDataSourceService dynamicDataSourceService;
+
+    @Autowired
+    private FullMetaDataRetrieverService fullMetaDataRetrieverService;
+
+    @Autowired
+    private UnifiedStatisticalProfilerService unifiedStatisticalProfilerService;
+
+    @Autowired
+    private RelationshipFinder relationshipFinder;
+
+    @Autowired
+    private CsvReportWriter csvReportWriter;
+
+    public Result checkQualityOfData(Map<String, Object> parameters, DataQuality dataQuality) throws Exception {
 
         long startTime = System.currentTimeMillis();
         Map<String, Object> sourceConnectionMap = (Map<String, Object>) parameters.get("sourceConnection");
@@ -46,16 +73,78 @@ public class DataQualityService {
         String tableName = (String) parameters.get("sourceTable");
         Map<String,Boolean> aggregate=dataQuality.getAggregate();
         List<MetaDataComparisionResult> metaDataComparisionResults = null;
-        Map<String, Object> dataQualityAggregateResult=null;
+        Map<String, Map<String, Object>> dataQualityAggregateResult=null;
 
-        List<Map<String, Object>> sourceTableMetaData = dataRetrieverService.getTableMetadata(tableName, sourceConnection);
+      //  List<Map<String, Object>> sourceTableMetaData = dataRetrieverService.getTableMetadata(tableSchema ,tableName, sourceConnection);
+        List<Map<String, Object>> sourceTableMetaData = fullMetaDataRetrieverService.getFullTableMetadata(tableSchema ,tableName, sourceConnection);
         List<FactDto> expectedValue = dataQuality.getExpectedValue();
 
+        //System.out.println(sourceTableMetaData);
         if (Objects.nonNull(expectedValue) && !expectedValue.isEmpty()) {
             metaDataComparisionResults = compareSourceWithExpectedFacts(sourceTableMetaData, expectedValue);
         }
 
-        dataQualityAggregateResult = this.getDataQualityAggregate(tableSchema+"."+tableName, sourceConnection, aggregate, dataQuality.getColumnNames());
+        //Statics Data
+        Map<String, Map<String, Object>> staticsData = unifiedStatisticalProfilerService.computeStatistics(tableName, sourceTableMetaData, sourceConnection);
+
+       // List<TableRelationship> relationship = relationshipFinder.getChildrenOf("DEPARTMENT",tableSchema,sourceConnection);
+        RelationshipNode relationship = relationshipFinder.getHierarchy(tableName, tableSchema, sourceConnection);
+        System.out.println(relationship);
+        System.out.println(tableName);
+
+        dynamicDataSourceService.createDataSource(sourceConnection);
+        JdbcTemplate jdbc = dynamicDataSourceService.getJdbcTemplate(sourceConnection.getUrl());
+        DataSource ds = jdbcService.createDataSource(sourceConnection);
+        DataQualityRuleValidator validator = new DataQualityRuleValidator();
+
+        Map<String, ColumnQualityRule> rules = dataQuality.getRules();
+
+        List<RuleValidationResult> results = new ArrayList<>();
+        String primaryKeyColumn = jdbcService.getPrimaryKeys(ds, tableSchema, tableName).get(0);
+        List<Map<String, Object>> rows = jdbcService.fetchRows(ds, tableName, primaryKeyColumn);
+
+        List<DqCsvReportRow> csvRows = new ArrayList<>();
+
+         // <-- or dynamic from metadata
+
+        if (rules != null && !rules.isEmpty()) {
+
+            for (Map<String, Object> row : rows) {
+
+                Object pkValue = row.get(primaryKeyColumn);
+
+                for (String col : rules.keySet()) {
+
+                    ColumnQualityRule rule = rules.get(col);
+
+                    if (rule != null) {
+
+                        Object value = row.get(col);
+
+                        RuleValidationResult r = validator.validate(col, value, rule);
+
+                        csvRows.add(
+                                DqCsvReportRow.builder()
+                                        .primaryKey(pkValue)
+                                        .columnName(col)
+                                        .value(value)
+                                        .valid(r.isValid())
+                                        .errors(r.getErrors())
+                                        .build()
+                        );
+                    }
+                }
+            }
+        }
+
+
+       // System.out.println(csvRows);
+        csvReportWriter.generateDqReport(csvRows);
+
+
+        //csvReportWriter.writeRelationshipNodeReport(relationship);
+       // dataQualityAggregateResult = this.getDataQualityAggregate(tableSchema+"."+tableName, sourceConnection, aggregate, dataQuality.getColumnNames());
+        dataQualityAggregateResult = dataProfilingEngine.getDataQualityAggregate(tableName,sourceConnection, aggregate,dataQuality.getColumnNames());
 
 //        Object primaryResult=checkPrimaryKeyConstraints(tableName,sourceConnection,dataQuality.getColumnNames());
         long endTime = System.currentTimeMillis();
@@ -90,8 +179,12 @@ public class DataQualityService {
 //            cellFormatingService.createSummarySheet(summarySheet, tableSchema, tableName, true);
 
             // Create Meta Data Comparison Sheet
-            Sheet metaDataSheet = workbook.createSheet("Meta Data Comparison");
-            cellFormatingService.createMetaDataSheet(metaDataSheet, metaDataComparisionResults);
+            Sheet metaDataSheet = workbook.createSheet("Meta Data");
+            cellFormatingService.createMetaDataSheet(metaDataSheet, sourceTableMetaData);
+            Sheet staticsDataSheet = workbook.createSheet("Statics");
+            cellFormatingService.createStatisticsSheet(staticsDataSheet, staticsData);
+            Sheet relationshipDataSheet = workbook.createSheet("Relationship");
+            cellFormatingService.createRelationshipSheet(relationshipDataSheet, relationship);
 
             // Create Aggregate Results Sheet
 //            if (dataQualityAggregateResult != null) {
@@ -111,8 +204,7 @@ public class DataQualityService {
                 workbook.write(fileOut);
                 result.setResultFileName("C:/Data_workbench_results/" + fileName);
             } catch (IOException e) {
-                System.out.println(e.getMessage());
-                // Handle exceptions if necessary
+                e.printStackTrace();                // Handle exceptions if necessary
             } finally {
                 try {
                     workbook.close(); // Ensure the workbook is closed to prevent resource leaks
@@ -180,14 +272,19 @@ public class DataQualityService {
         return comparisonResults;
     }
 
-    public Map<String, Object> getDataQualityAggregate(String tableName, DataConnection connection, Map<String, Boolean> checks, List<String> columnNames){
+    public Map<String, Object> getDataQualityAggregate(
+            String tableName,
+            DataConnection connection,
+            Map<String, Boolean> checks,
+            List<String> columnNames) {
 
-        if(checks == null || checks.isEmpty()){
-            Map<String, Object> aggregatedResults = new LinkedHashMap<>();
-            aggregatedResults.put("Message", "No data profiling test results found");
-            return aggregatedResults;
+        if (checks == null || checks.isEmpty()) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("Message", "No data profiling test results found");
+            return res;
         }
-        Dataset<Row> dataFrameReader = sparkSession.read()
+
+        Dataset<Row> df = sparkSession.read()
                 .format("jdbc")
                 .option("url", connection.getUrl())
                 .option("dbtable", tableName)
@@ -196,41 +293,166 @@ public class DataQualityService {
                 .load()
                 .cache();
 
-        Map<String, Object> aggregatedResults = new LinkedHashMap<>();
+        Map<String, Object> result = new LinkedHashMap<>();
 
-        for (String columnName : columnNames) {
-            Map<String, Object> columnAggregates = new LinkedHashMap<>();
-
-            if (Boolean.TRUE.equals(checks.getOrDefault("Not Null", false))) {
-                long notNullCount = dataFrameReader.filter(dataFrameReader.col(columnName).isNotNull()).count();
-                columnAggregates.put("Not Null Count", notNullCount);
-            }
-            if (Boolean.TRUE.equals(checks.getOrDefault("Row Count", false))) {
-                long rowCount = dataFrameReader.count();
-                columnAggregates.put("Row Count", rowCount);
-            }
-            if (Boolean.TRUE.equals(checks.getOrDefault("Null Count", false))) {
-                long nullCount = dataFrameReader.filter(dataFrameReader.col(columnName).isNull()).count();
-                columnAggregates.put("Null Count", nullCount);
-            }
-            if (Boolean.TRUE.equals(checks.getOrDefault("Distinct Count", false))) {
-                long distinctCount = dataFrameReader.select(columnName).distinct().count();
-                columnAggregates.put("Distinct Count", distinctCount);
-            }
-            if (Boolean.TRUE.equals(checks.getOrDefault("Min Value", false))) {
-                Row minValue = dataFrameReader.agg(org.apache.spark.sql.functions.min(dataFrameReader.col(columnName))).first();
-                columnAggregates.put("Min Value", minValue.get(0));
-            }
-            if (Boolean.TRUE.equals(checks.getOrDefault("Max Value", false))) {
-                Row maxValue = dataFrameReader.agg(org.apache.spark.sql.functions.max(dataFrameReader.col(columnName))).first();
-                columnAggregates.put("Max Value", maxValue.get(0));
-            }
-
-            aggregatedResults.put(columnName, columnAggregates);
+        // ---------------------------------------
+        // Row Count (only once)
+        // ---------------------------------------
+        Long rowCount = null;
+        if (checks.getOrDefault("Row Count", false)) {
+            rowCount = df.count();
         }
-        dataFrameReader.unpersist();
-        return aggregatedResults;
+
+        // ---------------------------------------
+        // NULL / NOT NULL counts (single job)
+        // ---------------------------------------
+        Dataset<Row> nullStats = null;
+        if (checks.getOrDefault("Null Count", false)
+                || checks.getOrDefault("Not Null", false)) {
+
+            List<String> expressions = new ArrayList<>();
+
+            for (String c : columnNames) {
+                if (checks.getOrDefault("Null Count", false)) {
+                    expressions.add(
+                            "sum(case when " + c + " is null then 1 else 0 end) as " + c + "_null"
+                    );
+                }
+                if (checks.getOrDefault("Not Null", false)) {
+                    expressions.add(
+                            "sum(case when " + c + " is not null then 1 else 0 end) as " + c + "_notnull"
+                    );
+                }
+            }
+
+            nullStats = df.selectExpr(expressions.toArray(new String[0]));
+        }
+
+        // ---------------------------------------
+        // Distinct count (single job)
+        // ---------------------------------------
+        Dataset<Row> distinctStats = null;
+        if (checks.getOrDefault("Distinct Count", false)) {
+
+            List<Column> aggCols = new ArrayList<>();
+            for (String c : columnNames) {
+                aggCols.add(functions.countDistinct(df.col(c)).alias(c + "_distinct"));
+            }
+
+            distinctStats = df.agg(
+                    aggCols.get(0),
+                    aggCols.subList(1, aggCols.size()).toArray(new Column[0])
+            );
+        }
+
+        // ---------------------------------------
+        // Min / Max values (single job)
+        // ---------------------------------------
+        Dataset<Row> minMaxStats = null;
+        if (checks.getOrDefault("Min Value", false)
+                || checks.getOrDefault("Max Value", false)) {
+
+            List<Column> aggCols = new ArrayList<>();
+
+            for (String c : columnNames) {
+                if (checks.getOrDefault("Min Value", false)) {
+                    aggCols.add(functions.min(c).alias(c + "_min"));
+                }
+                if (checks.getOrDefault("Max Value", false)) {
+                    aggCols.add(functions.max(c).alias(c + "_max"));
+                }
+            }
+
+            minMaxStats = df.agg(
+                    aggCols.get(0),
+                    aggCols.subList(1, aggCols.size()).toArray(new Column[0])
+            );
+        }
+
+        // ---------------------------------------
+        // MIN / MAX STRING LENGTH (single job)
+        // ---------------------------------------
+        Dataset<Row> lengthStats = null;
+        if (checks.getOrDefault("Min String Length", false)
+                || checks.getOrDefault("Max String Length", false)) {
+
+            List<Column> lenCols = new ArrayList<>();
+
+            for (String c : columnNames) {
+                if (checks.getOrDefault("Min String Length", false)) {
+                    lenCols.add(functions.min(functions.length(df.col(c))).alias(c + "_minlen"));
+                }
+                if (checks.getOrDefault("Max String Length", false)) {
+                    lenCols.add(functions.max(functions.length(df.col(c))).alias(c + "_maxlen"));
+                }
+            }
+
+            lengthStats = df.agg(
+                    lenCols.get(0),
+                    lenCols.subList(1, lenCols.size()).toArray(new Column[0])
+            );
+        }
+
+        // ---------------------------------------
+        // Extract Spark rows once
+        // ---------------------------------------
+        Row nullRow = nullStats != null ? nullStats.first() : null;
+        Row distRow = distinctStats != null ? distinctStats.first() : null;
+        Row mmRow   = minMaxStats != null ? minMaxStats.first() : null;
+        Row lenRow  = lengthStats != null ? lengthStats.first() : null;
+
+        // ---------------------------------------
+        // Build final result column-by-column
+        // ---------------------------------------
+        for (String c : columnNames) {
+
+            Map<String, Object> stats = new LinkedHashMap<>();
+
+            // DATA TYPE
+            StructField field = df.schema().apply(c);
+            stats.put("Data Type", field.dataType().typeName());
+
+            // ROW COUNT
+            if (rowCount != null)
+                stats.put("Row Count", rowCount);
+
+            // NULL / NOT NULL
+            if (nullRow != null) {
+                if (checks.getOrDefault("Null Count", false))
+                    stats.put("Null Count", nullRow.getAs(c + "_null"));
+                if (checks.getOrDefault("Not Null", false))
+                    stats.put("Not Null Count", nullRow.getAs(c + "_notnull"));
+            }
+
+            // DISTINCT
+            if (distRow != null)
+                stats.put("Distinct Count", distRow.getAs(c + "_distinct"));
+
+            // MIN / MAX values
+            if (mmRow != null) {
+                if (checks.getOrDefault("Min Value", false))
+                    stats.put("Min Value", mmRow.getAs(c + "_min"));
+                if (checks.getOrDefault("Max Value", false))
+                    stats.put("Max Value", mmRow.getAs(c + "_max"));
+            }
+
+            // MIN / MAX STRING LENGTH
+            if (lenRow != null) {
+                if (checks.getOrDefault("Min String Length", false))
+                    stats.put("Min String Length", lenRow.getAs(c + "_minlen"));
+
+                if (checks.getOrDefault("Max String Length", false))
+                    stats.put("Max String Length", lenRow.getAs(c + "_maxlen"));
+            }
+
+            result.put(c, stats);
+        }
+
+        df.unpersist();
+        return result;
     }
+
+
 
     public void checkQualityOfData(Map<String, Object> parameters, DataQuality dataQuality, Result result) {
         long startTime = System.currentTimeMillis();
@@ -243,7 +465,7 @@ public class DataQualityService {
         List<MetaDataComparisionResult> metaDataComparisionResults = null;
         Map<String, Object> dataQualityAggregateResult = null;
 
-        List<Map<String, Object>> sourceTableMetaData = dataRetrieverService.getTableMetadata(tableName, sourceConnection);
+        List<Map<String, Object>> sourceTableMetaData = dataRetrieverService.getTableMetadata(tableSchema,tableName, sourceConnection);
         List<FactDto> expectedValue = dataQuality.getExpectedValue();
 
         if (Objects.nonNull(expectedValue) && !expectedValue.isEmpty()) {
@@ -272,7 +494,7 @@ public class DataQualityService {
 
             // Create Meta Data Comparison Sheet
             Sheet metaDataSheet = workbook.createSheet("Meta Data Comparison");
-            cellFormatingService.createMetaDataSheet(metaDataSheet, metaDataComparisionResults);
+            cellFormatingService.createMetaDataSheet(metaDataSheet, sourceTableMetaData);
 
             // Create Aggregate Results Sheet
 //            if (dataQualityAggregateResult != null) {
@@ -281,7 +503,7 @@ public class DataQualityService {
 //            }
 
             Sheet aggregateSheet = workbook.createSheet("Data Profiling");
-            cellFormatingService.createAggregateResultsSheet(aggregateSheet, dataQualityAggregateResult, aggregate);
+          //  cellFormatingService.createAggregateResultsSheet(aggregateSheet, dataQualityAggregateResult, aggregate);
 
 //            String fileName = amazonClient.uploadWorkbookToS3(workbook);
 //            result.setResultFileName(fileName);

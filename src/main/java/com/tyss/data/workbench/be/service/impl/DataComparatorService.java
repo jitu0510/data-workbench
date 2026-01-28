@@ -112,8 +112,8 @@ public class DataComparatorService {
                 tgtMeta = extractMetadataFromDataFrame(targetData);
             } else {
                 // table mode: get metadata from retriever
-                srcMeta = schemaRetriever.getTableMetadata((String) parameters.get("sourceTable"), sourceConnection);
-                tgtMeta = schemaRetriever.getTableMetadata((String) parameters.get("targetTable"), targetConnection);
+                srcMeta = schemaRetriever.getTableMetadata("",(String) parameters.get("sourceTable"), sourceConnection);
+                tgtMeta = schemaRetriever.getTableMetadata("",(String) parameters.get("targetTable"), targetConnection);
             }
 
             // Optional postgresql-only validation preserved
@@ -408,8 +408,8 @@ public class DataComparatorService {
             sourceTableMetaData = extractMetadataFromDataFrame(sourceData);
             targetTableMetaData = extractMetadataFromDataFrame(targetData);
         } else {
-            sourceTableMetaData = schemaRetriever.getTableMetadata((String) parameters.get("sourceTable"), sourceConnection);
-            targetTableMetaData = schemaRetriever.getTableMetadata((String) parameters.get("targetTable"), targetConnection);
+          //  sourceTableMetaData = schemaRetriever.getTableMetadata((String) parameters.get("sourceTable"), sourceConnection);
+          //  targetTableMetaData = schemaRetriever.getTableMetadata((String) parameters.get("targetTable"), targetConnection);
         }
         if (sourceConnection.getDriverClassName().equals(Constants.POSTGRESQL_DRIVER) && targetConnection.getDriverClassName().equals(Constants.POSTGRESQL_DRIVER)) {
             validateSchemaMatching(sourceTableMetaData, targetTableMetaData, mappings, isQueryRequest);

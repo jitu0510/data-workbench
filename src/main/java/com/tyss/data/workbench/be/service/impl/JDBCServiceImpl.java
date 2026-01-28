@@ -3,14 +3,13 @@ package com.tyss.data.workbench.be.service.impl;
 import com.tyss.data.workbench.be.data.model.entities.DataConnection;
 import com.tyss.data.workbench.be.service.JDBCService;
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +23,7 @@ public class JDBCServiceImpl implements JDBCService {
     private final ConcurrentHashMap<String, DataSource> dataSourceMap = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, LocalDateTime> accessTimeMap = new ConcurrentHashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+
 
     @PostConstruct
     public void scheduleDataSourceCleanup() {
@@ -79,6 +79,57 @@ public class JDBCServiceImpl implements JDBCService {
         }
     }
 
+    public List<Map<String, Object>> fetchRows(DataSource ds, String table, String pkColumn) throws SQLException {
+
+        List<Map<String, Object>> list = new ArrayList<>();
+
+        String query = "SELECT * FROM " + table + " ORDER BY " + pkColumn;
+
+        try (Connection con = ds.getConnection();
+             PreparedStatement ps = con.prepareStatement(query);
+             ResultSet rs = ps.executeQuery()) {
+
+            ResultSetMetaData meta = rs.getMetaData();
+            int colCount = meta.getColumnCount();
+
+            while (rs.next()) {
+                LinkedHashMap<String, Object> row = new LinkedHashMap<>();
+
+                for (int i = 1; i <= colCount; i++) {
+                    row.put(meta.getColumnName(i), rs.getObject(i));
+                }
+
+                list.add(row);
+            }
+        }
+
+        return list;
+    }
+
+    public List<String> getPrimaryKeys(DataSource dataSource, String databaseName, String tableName) throws Exception {
+
+        List<String> primaryKeys = new ArrayList<>();
+
+        try (Connection connection = dataSource.getConnection()) {
+
+            DatabaseMetaData metaData = connection.getMetaData();
+
+            try (ResultSet rs = metaData.getPrimaryKeys(databaseName, null, tableName)) {
+
+                while (rs.next()) {
+                    primaryKeys.add(rs.getString("COLUMN_NAME"));
+                }
+            }
+        }
+
+        return primaryKeys;
+    }
+
+
+
+
+
+    @Override
     public String connectDatabase(DataConnection dataConnection) {
         if (testConnection(dataConnection)) {
             DataSource dataSource = createDataSource(dataConnection);
@@ -91,6 +142,7 @@ public class JDBCServiceImpl implements JDBCService {
         }
     }
 
+    @Override
     public DataSource getDataSource(String connectionId) {
         if (dataSourceMap.containsKey(connectionId)) {
             accessTimeMap.put(connectionId, LocalDateTime.now());
@@ -201,7 +253,15 @@ public class JDBCServiceImpl implements JDBCService {
                 columns = metaData.getColumns(null, schemaName, tableName, null);
                 primaryKeys = metaData.getPrimaryKeys(null, schemaName, tableName);
                 uniqueConstraints = metaData.getIndexInfo(null, schemaName, tableName, true, false);
-            } else {
+            }
+            else if (dbName.contains("mysql")) {
+                // IMPORTANT: MySQL uses catalog = database, schema = null
+                columns = metaData.getColumns(schemaName, null, tableName, null);
+                primaryKeys = metaData.getPrimaryKeys(schemaName, null, tableName);
+                uniqueConstraints = metaData.getIndexInfo(schemaName, null, tableName, true, false);
+            }
+            else {
+                // Default (Oracle / SQLServer)
                 columns = metaData.getColumns(null, schemaName.toUpperCase(), tableName.toUpperCase(), null);
                 primaryKeys = metaData.getPrimaryKeys(null, schemaName.toUpperCase(), tableName.toUpperCase());
                 uniqueConstraints = metaData.getIndexInfo(null, schemaName.toUpperCase(), tableName.toUpperCase(), true, false);
@@ -231,7 +291,6 @@ public class JDBCServiceImpl implements JDBCService {
                 col.put("isAutoIncrement", "YES".equals(columns.getString("IS_AUTOINCREMENT")));
                 col.put("primaryKey", pkColumns.contains(columnName));
                 col.put("unique", uniqueColumns.contains(columnName));
-
                 columnDetails.add(col);
             }
 
@@ -241,5 +300,6 @@ public class JDBCServiceImpl implements JDBCService {
 
         return columnDetails;
     }
+
 
 }

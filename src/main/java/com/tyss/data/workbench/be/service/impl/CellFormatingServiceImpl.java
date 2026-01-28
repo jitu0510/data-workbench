@@ -1,7 +1,8 @@
 package com.tyss.data.workbench.be.service.impl;
 
+import com.tyss.data.workbench.be.acoe.entity.RelationshipNode;
+import com.tyss.data.workbench.be.acoe.entity.TableRelationship;
 import com.tyss.data.workbench.be.data.model.dto.SummarySheetDto;
-import com.tyss.data.workbench.be.data.model.entities.MetaDataComparisionResult;
 import com.tyss.data.workbench.be.service.CellFormatingService;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.*;
@@ -29,6 +30,141 @@ public class CellFormatingServiceImpl implements CellFormatingService {
         countStyle = createCountCellStyle(workbook);
         mismatchStyle = createMismatchCellStyle(workbook);
     }
+
+    @Override
+    public void createStatisticsSheet(
+            Sheet sheet,
+            Map<String, Map<String, Object>> statisticsResults
+    ) {
+        trackSheets(sheet);
+        int rowIndex = 0;
+
+        if (statisticsResults == null || statisticsResults.isEmpty()) {
+            Row header = sheet.createRow(rowIndex);
+            createCell(header, 0, "Message", headerStyle);
+
+            Row row = sheet.createRow(++rowIndex);
+            createCell(row, 0, "No statistics computed", normalStyle);
+
+            sheet.autoSizeColumn(0);
+            return;
+        }
+
+        // ======================================================
+        // DYNAMIC HEADER CREATION
+        // Collect all possible statistic keys from all columns
+        // ======================================================
+        Set<String> allStatKeys = new LinkedHashSet<>();
+
+        for (Map<String, Object> stat : statisticsResults.values()) {
+            allStatKeys.addAll(stat.keySet());
+        }
+
+        // Sort headers for neatness (optional)
+        List<String> statHeaders = new ArrayList<>(allStatKeys);
+
+        // ======================================================
+        // WRITE HEADER ROW
+        // ======================================================
+        Row headerRow = sheet.createRow(rowIndex++);
+        int colIndex = 0;
+
+        createCell(headerRow, colIndex++, "Column Name", headerStyle);
+
+        for (String header : statHeaders) {
+            createCell(headerRow, colIndex++, header, headerStyle);
+        }
+
+        // ======================================================
+        // WRITE DATA ROWS
+        // ======================================================
+        for (Map.Entry<String, Map<String, Object>> entry : statisticsResults.entrySet()) {
+
+            String columnName = entry.getKey();
+            Map<String, Object> stats = entry.getValue();
+
+            Row row = sheet.createRow(rowIndex++);
+
+            colIndex = 0;
+            createCell(row, colIndex++, columnName, normalStyle);
+
+            for (String header : statHeaders) {
+                Object value = stats.getOrDefault(header, "");
+                createCell(row, colIndex++, value == null ? "" : value.toString(), normalStyle);
+            }
+        }
+
+        // ======================================================
+        // AUTO-SIZE COLUMNS
+        // ======================================================
+        for (int i = 0; i <= statHeaders.size(); i++) {
+            sheet.autoSizeColumn(i);
+        }
+    }
+
+    /**
+     * Creates a Relationship Sheet inside the existing Excel workbook.
+     * Handles unlimited-depth relationship trees.
+     */
+    @Override
+    public void createRelationshipSheet(Sheet sheet, RelationshipNode root) {
+
+        trackSheets(sheet);
+        int rowIndex = 0;
+
+        // HEADER
+        Row header = sheet.createRow(rowIndex++);
+        createCell(header, 0, "Parent Table", headerStyle);
+        createCell(header, 1, "Child Table", headerStyle);
+        createCell(header, 2, "Parent Column", headerStyle);
+        createCell(header, 3, "Child Column", headerStyle);
+        createCell(header, 4, "Constraint Name", headerStyle);
+
+        // Populate rows recursively
+        writeNodeToSheet(root, null, sheet, rowIndex);
+
+        // Auto-size all columns
+        for (int col = 0; col <= 4; col++) {
+            sheet.autoSizeColumn(col);
+        }
+    }
+
+    /**
+     * Recursive writer for RelationshipNode
+     */
+    private int writeNodeToSheet(
+            RelationshipNode current,
+            RelationshipNode parent,
+            Sheet sheet,
+            int rowIndex
+    ) {
+
+        // If this node has a parent, write the FK mapping rows
+        if (parent != null && current.getFkColumns() != null) {
+
+            for (TableRelationship.ColumnMapping map : current.getFkColumns()) {
+
+                Row row = sheet.createRow(rowIndex++);
+
+                createCell(row, 0, parent.getTable(), normalStyle);
+                createCell(row, 1, current.getTable(), normalStyle);
+                createCell(row, 2, map.getParentColumn(), normalStyle);
+                createCell(row, 3, map.getChildColumn(), normalStyle);
+                createCell(row, 4, map.getConstraintName(), normalStyle);
+            }
+        }
+
+        // Recurse into children
+        if (current.getChildren() != null) {
+            for (RelationshipNode child : current.getChildren()) {
+                rowIndex = writeNodeToSheet(child, current, sheet, rowIndex);
+            }
+        }
+
+        return rowIndex;
+    }
+
+
 
     @Override
     public void createSummarySheet(Sheet sheet, String sourceSchema, String targetSchema, String sourceTable, String targetTable, long sourceCount, long targetCount, boolean schemasMatch) {
@@ -332,62 +468,125 @@ public class CellFormatingServiceImpl implements CellFormatingService {
     }
 
     @Override
-    public void createMetaDataSheet(Sheet sheet, List<MetaDataComparisionResult> results) {
+    public void createMetaDataSheet(Sheet sheet, List<Map<String, Object>> results) {
 
         trackSheets(sheet);
         int rowIndex = 0;
 
-        if (Objects.isNull(results)) {
-            createCell(sheet.createRow(rowIndex), 0, "Message", headerStyle);
-            createCell(sheet.createRow(++rowIndex), 0, "No metadata test results found", normalStyle);
-            for (int col = 0; col < 1; col++) {
-                sheet.autoSizeColumn(col);
-            }
+        if (results == null || results.isEmpty()) {
+            Row header = sheet.createRow(rowIndex);
+            createCell(header, 0, "Message", headerStyle);
+
+            Row row = sheet.createRow(++rowIndex);
+            createCell(row, 0, "No metadata found", normalStyle);
+
+            sheet.autoSizeColumn(0);
             return;
         }
 
+        // ---------------------------------------------------
+        // HEADER ROW
+        // ---------------------------------------------------
         Row headerRow = sheet.createRow(rowIndex++);
-        createCell(headerRow, 0, "Expected Column Name", headerStyle);
-        createCell(headerRow, 1, "Actual Column Name", headerStyle);
-        createCell(headerRow, 2, "Expected Data Type", headerStyle);
-        createCell(headerRow, 3, "Actual Data Type", headerStyle);
-        createCell(headerRow, 4, "Expected Column Size", headerStyle);
-        createCell(headerRow, 5, "Actual Column Size", headerStyle);
-        createCell(headerRow, 6, "Result", headerStyle);
+        createCell(headerRow, 0, "Column Name", headerStyle);
+        createCell(headerRow, 1, "Data Type", headerStyle);
+        createCell(headerRow, 2, "Nullable", headerStyle);
+        createCell(headerRow, 3, "Column Size", headerStyle);
+        createCell(headerRow, 4, "Precision", headerStyle);
+        createCell(headerRow, 5, "Scale", headerStyle);
+        createCell(headerRow, 6, "Primary Key", headerStyle);
+        createCell(headerRow, 7, "Unique", headerStyle);
+        createCell(headerRow, 8, "Default Value", headerStyle);
+        createCell(headerRow, 9, "Comment", headerStyle);
 
-        for (MetaDataComparisionResult result : results) {
+        // ---------------------------------------------------
+        // DATA ROWS
+        // ---------------------------------------------------
+        for (Map<String, Object> meta : results) {
+
+            // Normalize keys to lowercase for ALL databases
+            Map<String, Object> m = new HashMap<>();
+            for (Map.Entry<String, Object> e : meta.entrySet()) {
+                m.put(e.getKey().toLowerCase(), e.getValue());
+            }
+
             Row row = sheet.createRow(rowIndex++);
-            createCell(row, 0, result.getExpectedColumnName(), normalStyle);
-            createCell(row, 2, result.getExpectedDataType(), normalStyle);
-            createCell(row, 4, String.valueOf(result.getExpectedColumnSize()), normalStyle);
-            createCell(row, 1, result.getActualColumnName(), result.isColumnMismatched() ? mismatchStyle: normalStyle);
-            createCell(row, 3, result.getActualDataType(), result.isDataTypeMismatched() ? mismatchStyle: normalStyle);
-            createCell(row, 5, String.valueOf(result.getActualColumnSize()), result.isColumnSizeMismatched() ? mismatchStyle: normalStyle);
-            createCell(row, 6, result.getResult(),result.getResult().equalsIgnoreCase("Fail")? mismatchStyle: normalStyle);
+
+            // BASIC FIELDS
+            String columnName = value(m.get("column_name"));
+            String dataType = value(m.get("data_type"));
+            String nullable = value(m.get("is_nullable"));
+
+            // SIZE HANDLING (MySQL/Postgres/Oracle)
+            String charLength = value(m.get("char_length"));
+            if (charLength.isEmpty()) {
+                charLength = value(m.get("character_maximum_length")); // MySQL/Postgres
+            }
+
+            // NUMERIC PRECISION / SCALE
+            String precision = value(m.get("numeric_precision"));
+            String scale = value(m.get("numeric_scale"));
+
+            // EXTRA METADATA
+            String isPrimary = value(m.get("is_primary_key"));
+            String isUnique = value(m.get("is_unique"));
+            String defaultValue = value(m.get("column_default"));
+            String comment = value(m.get("column_comment"));
+
+            // FILL ROW
+            createCell(row, 0, columnName, normalStyle);
+            createCell(row, 1, dataType, normalStyle);
+            createCell(row, 2, nullable, normalStyle);
+            createCell(row, 3, charLength, normalStyle);
+            createCell(row, 4, precision, normalStyle);
+            createCell(row, 5, scale, normalStyle);
+            createCell(row, 6, isPrimary, normalStyle);
+            createCell(row, 7, isUnique, normalStyle);
+            createCell(row, 8, defaultValue, normalStyle);
+            createCell(row, 9, comment, normalStyle);
         }
 
-        for (int col = 0; col <= 6; col++) {
+        // Auto-size columns
+        for (int col = 0; col <= 9; col++) {
             sheet.autoSizeColumn(col);
         }
     }
 
+    // Small helper to convert null → empty string
+    private String value(Object v) {
+        return v == null ? "" : v.toString();
+    }
+
+
     @Override
-    public void createAggregateResultsSheet(Sheet sheet, Map<String, Object> aggregateResults, Map<String, Boolean> checks) {
+    public void createAggregateResultsSheet(
+            Sheet sheet,
+            Map<String, Map<String, Object>> aggregateResults,
+            Map<String, Boolean> checks) {
+
         trackSheets(sheet);
         int rowIndex = 0;
-        if (aggregateResults.containsValue("No data profiling test results found")) {
+
+        // ------------------------------------------------------------------
+        // FIX 1: Check if profiling returned the "no results" message
+        // ------------------------------------------------------------------
+        if (aggregateResults.size() == 1 &&
+                aggregateResults.containsKey("Message")) {
+
             createCell(sheet.createRow(rowIndex), 0, "Message", headerStyle);
-            createCell(sheet.createRow(++rowIndex), 0, (String) aggregateResults.getOrDefault("Message", null), normalStyle);
-            for (int col = 0; col < 1; col++) {
-                sheet.autoSizeColumn(col);
-            }
+            createCell(sheet.createRow(++rowIndex), 0,
+                    String.valueOf(aggregateResults.get("Message")), normalStyle);
+
+            sheet.autoSizeColumn(0);
             return;
         }
 
+        // ------------------------------------------------------------------
+        // HEADER ROW
+        // ------------------------------------------------------------------
         Row headerRow = sheet.createRow(rowIndex++);
-
-        // Dynamically create header cells based on checks
         createCell(headerRow, 0, "Column Name", headerStyle);
+
         int colIndex = 1;
         for (String check : checks.keySet()) {
             if (checks.get(check)) {
@@ -395,41 +594,54 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             }
         }
 
-        // Fill data
-        for (Map.Entry<String, Object> entry : aggregateResults.entrySet()) {
-            String columnName = entry.getKey();
-            Map<String, Object> columnAggregates = (Map<String, Object>) entry.getValue();
+        // ------------------------------------------------------------------
+        // DATA ROWS
+        // ------------------------------------------------------------------
+        for (Map.Entry<String, Map<String, Object>> entry : aggregateResults.entrySet()) {
 
-            System.out.println(columnAggregates);
+            String columnName = entry.getKey();
+            Map<String, Object> columnAggregates = entry.getValue();
 
             Row row = sheet.createRow(rowIndex++);
             row.createCell(0).setCellValue(columnName);
+
             colIndex = 1;
+
             for (String check : checks.keySet()) {
-                if (checks.get(check)) {
-                    Object value = null;
-                    if (check.contains("Count") || check.equals("Min Value") || check.equals("Max Value")) {
-                        value = columnAggregates.get(check);
-                    } else {
-                        value = columnAggregates.get(check + " Count");
+                if (!checks.get(check)) continue;
+
+                Object value = columnAggregates.get(check);
+
+                // Handle missing value
+                if (value == null) {
+                    row.createCell(colIndex++).setCellValue("");
+                    continue;
+                }
+
+                // Numbers
+                if (value instanceof Number) {
+                    double number = ((Number) value).doubleValue();
+
+                    // Round only decimals
+                    if (number % 1 != 0) {
+                        number = Math.round(number * 100.0) / 100.0;
                     }
-                    if (value instanceof Number){
-                        double number = ((Number) value).doubleValue();
-                        if (value.toString().contains(".")) {
-                            row.createCell(colIndex++).setCellValue(String.valueOf(Math.round(number * 100.0) / 100.0));
-                        } else {
-                            row.createCell(colIndex++).setCellValue(String.valueOf(value)); // No rounding needed
-                        }
-                    }else {
-                        row.createCell(colIndex++).setCellValue(String.valueOf(value));
-                    }
+
+                    row.createCell(colIndex++).setCellValue(number);
+                }
+                // Strings / Dates / Others
+                else {
+                    row.createCell(colIndex++).setCellValue(String.valueOf(value));
                 }
             }
         }
-        for (int col = 0; col <= 6; col++) {
+
+        // Auto-size columns based on checks
+        for (int col = 0; col <= checks.size(); col++) {
             sheet.autoSizeColumn(col);
         }
     }
+
 
     private CellStyle createHeaderCellStyle(Workbook workbook) {
         CellStyle style = workbook.createCellStyle();

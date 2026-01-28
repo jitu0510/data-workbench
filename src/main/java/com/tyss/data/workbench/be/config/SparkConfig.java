@@ -18,6 +18,7 @@ public class SparkConfig {
                 .config("spark.executor.cores", "8")   // Adjust based on available CPU cores
                 .config("spark.sql.shuffle.partitions", "8")  // Adjust based on the number of CPU cores
                 .config("spark.driver.memory", "512m") // to configure spark ram session
+                .config("spark.local.dir", "C:/spark-temp")
                 .getOrCreate();
     }
 

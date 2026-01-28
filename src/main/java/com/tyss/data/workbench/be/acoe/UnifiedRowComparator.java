@@ -9,9 +9,6 @@ import java.util.*;
 
 public class UnifiedRowComparator {
 
-    // =====================================================
-    // PUBLIC ENTRY POINTS
-    // =====================================================
 
     // ---------- PRIMARY KEY MODE ----------
     public static List<RowComparisonResult> compareByPrimaryKey(

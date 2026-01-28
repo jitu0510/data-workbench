@@ -15,6 +15,7 @@ public class DynamicDataSourceServiceImpl implements DynamicDataSourceService {
     private final Map<String, DataSource> dataSourceMap = new HashMap<>();
     @Override
     public DataSource createDataSource(DataConnection details) {
+        System.out.println("Storing Key: [" + details.getUrl() + "]");
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(details.getUrl());
         config.setUsername(details.getUsername());
@@ -27,6 +28,7 @@ public class DynamicDataSourceServiceImpl implements DynamicDataSourceService {
     }
     @Override
     public JdbcTemplate getJdbcTemplate(String url) {
+        System.out.println("Requesting Key: [" + url + "]");
         DataSource dataSource = dataSourceMap.get(url);
         if (dataSource == null) {
             throw new RuntimeException("Data source not found for URL: " + url);

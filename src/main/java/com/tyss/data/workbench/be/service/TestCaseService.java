@@ -12,13 +12,13 @@ import java.util.List;
 public interface TestCaseService {
 
     public ResponseEntity<ApiResponse> executeAsync(String testCaseId, String userId);
-    ResponseEntity<ApiResponse> exectueTestCase(TestCaseDto testCaseDto);
+    ResponseEntity<ApiResponse> exectueTestCase(TestCaseDto testCaseDto) throws Exception;
 
     ResponseEntity<InputStreamResource> downloadFile(String fileName) throws IOException;
 
     ResponseEntity<ApiResponse> saveTestCase(TestCaseDto testCaseDto);
 
-    ResponseEntity<ApiResponse> execute(String tescaseId, String userId);
+    ResponseEntity<ApiResponse> execute(String tescaseId, String userId) throws Exception;
 
     ResponseEntity<ApiResponse> execute1(String tescaseId, String userId);
 

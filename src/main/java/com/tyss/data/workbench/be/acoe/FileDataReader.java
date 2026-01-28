@@ -64,52 +64,88 @@ public class FileDataReader {
         return rows;
     }
 
+    public List<Map<String, Object>> readExcel(String s3Path) throws Exception {
+        System.out.println("Reading excel file");
+        byte[] excelBytes = amazonClientService.downloadWorkbookAsBytesFromS3(s3Path);
 
+        try (InputStream excelStream = new ByteArrayInputStream(excelBytes)) {
+            return readExcel(excelStream);
+        }
+    }
 
-
-    public List<Map<String, Object>> readExcel(String path) throws Exception {
+    public List<Map<String, Object>> readExcel(InputStream inputStream) throws Exception {
 
         List<Map<String, Object>> rows = new ArrayList<>();
 
-        try (Workbook wb = WorkbookFactory.create(new File(path))) {
+        try (Workbook wb = WorkbookFactory.create(inputStream)) {
 
             Sheet sheet = wb.getSheetAt(0);
             Row headerRow = sheet.getRow(0);
 
+            if (headerRow == null) {
+                throw new IllegalArgumentException("Excel file has no header row");
+            }
+
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+
                 Row dataRow = sheet.getRow(r);
+
+                if (dataRow == null) {
+                    continue;  // skip empty rows
+                }
+
                 Map<String, Object> row = new LinkedHashMap<>();
 
                 for (int c = 0; c < headerRow.getLastCellNum(); c++) {
-                    String col = headerRow.getCell(c)
+
+                    Cell headerCell = headerRow.getCell(c);
+                    if (headerCell == null) continue;
+
+                    String column = headerCell
                             .getStringCellValue()
+                            .trim()
                             .toLowerCase();
 
-                    Cell cell = dataRow.getCell(c);
-                    row.put(col, normalizeExcelValue(cell));
+                    Cell valueCell = dataRow.getCell(c);
+                    row.put(column, normalizeExcelValue(valueCell));
                 }
+
                 rows.add(row);
             }
         }
+
         return rows;
     }
 
 
-    public List<Map<String, Object>> readJson(String path) throws Exception {
+
+    public List<Map<String, Object>> readJson(String s3Path) throws Exception {
+
+        // Download JSON file as bytes from S3 (same way you did for CSV)
+        byte[] jsonBytes = amazonClientService.downloadWorkbookAsBytesFromS3(s3Path);
+
+        try (InputStream jsonStream = new ByteArrayInputStream(jsonBytes)) {
+            return readJson(jsonStream);
+        }
+    }
+
+    public List<Map<String, Object>> readJson(InputStream inputStream) throws Exception {
 
         ObjectMapper mapper = new ObjectMapper();
-        JsonNode root = mapper.readTree(new File(path));
+        JsonNode root = mapper.readTree(inputStream);
 
         List<Map<String, Object>> rows = new ArrayList<>();
 
         extractRows(root, rows, mapper);
 
         if (rows.isEmpty()) {
-            throw new IllegalArgumentException("No usable records found in JSON file");
+            throw new IllegalArgumentException("No usable records found in JSON");
         }
 
         return rows;
     }
+
+
 
     private void extractRows(
             JsonNode node,

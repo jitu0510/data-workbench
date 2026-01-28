@@ -6,6 +6,7 @@ import com.tyss.data.workbench.be.data.model.entities.Project;
 import com.tyss.data.workbench.be.data.model.entities.Result;
 import com.tyss.data.workbench.be.data.model.entities.TestCase;
 import com.tyss.data.workbench.be.data.model.entities.User;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -18,6 +19,9 @@ public class ComparatorExecutionService {
     public ComparatorExecutionService(DataComparatorEngine engine) {
         this.dataComparatorEngine = engine;
     }
+
+    @Autowired
+    private DataComparatorEngineForMapping dataComparatorEngineForMapping;
 
     public Result executeComparator(
             TestCase testCase,
@@ -47,6 +51,7 @@ public class ComparatorExecutionService {
         //  Run comparison (engine handles everything)
         // ------------------------------------
         List<RowComparisonResult> comparisonResults =
+                  //  dataComparatorEngineForMapping.run(params, comparator, testCase.getDataComparator().getMappingList());
                 dataComparatorEngine.run(params, comparator);
 
         // ------------------------------------
@@ -57,6 +62,7 @@ public class ComparatorExecutionService {
 //                        comparisonResults
 //                );
 
+       // String reportPath = CsvReportWriterForMapping.writeJoinKeyDiffCsvReport(comparisonResults, testCase.getDataComparator().getMappingList());
         String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults);
 
        // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
@@ -82,9 +88,6 @@ public class ComparatorExecutionService {
         map.put("missingInTarget", new ArrayList<>());
         map.put("extraInTarget", new ArrayList<>());
         map.put("mismatchedData", new ArrayList<>());
-
-        result.setExecutionDuration(10000L);
-
 
         result.setResults(map);
 
