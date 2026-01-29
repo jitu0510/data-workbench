@@ -43,6 +43,8 @@ public class DataComparatorEngine {
         // ------------------------------------
         // 1️⃣ Fetch source & target data
         // ------------------------------------
+
+        System.out.println(comparator.getMappingList());
         List<Map<String, Object>> source =
                 fetchData(
                         params.getSourceConnection(),
@@ -97,14 +99,17 @@ public class DataComparatorEngine {
             return UnifiedRowComparator.compareByJoinKeys(
                     source,
                     target,
-                    joinKeys
+                    joinKeys,
+                    comparator.getMappingList()
+
             );
         } else {
             return UnifiedRowComparator.compareByPrimaryKey(
                     source,
                     target,
                     params.getSourcePrimaryKey().toLowerCase(),
-                    params.getTargetPrimaryKey().toLowerCase()
+                    params.getTargetPrimaryKey().toLowerCase(),
+                    comparator.getMappingList()
             );
 
         }

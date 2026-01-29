@@ -1,5 +1,6 @@
 package com.tyss.data.workbench.be.data.model.entities;
 
+import com.tyss.data.workbench.be.acoe.ColumnMapping;
 import lombok.Data;
 
 import java.util.List;
