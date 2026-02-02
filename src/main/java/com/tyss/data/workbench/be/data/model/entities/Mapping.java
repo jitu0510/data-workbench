@@ -21,6 +21,9 @@ public class Mapping {
     private Boolean nullEqualsBlank;       // Y/N as boolean
     private String sourceDateFormat;
     private String targetDateFormat;
+    private String sourceTimestampFormat;
+    private String targetTimestampFormat;
+
     private Boolean compareFlag;  //comparison required or not
     public Mapping(String sourceColumn, String targetColumn) {
         this.sourceColumnName = sourceColumn;

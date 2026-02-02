@@ -77,7 +77,7 @@ public class TestCaseServiceImpl implements TestCaseService {
                 if (testCase.getType().equalsIgnoreCase("comparator") && Objects.nonNull(testCase.getDataComparator())) {
                     result = dataComparatorService.dataReconcile(testCase.getParameters(), testCase.getDataComparator());
                 } else if (testCase.getType().equalsIgnoreCase("quality") && Objects.nonNull(testCase.getDataQuality())) {
-                    result = dataQualityService.checkQualityOfData(testCase.getParameters(), testCase.getDataQuality());
+                    result = dataQualityService.checkQualityOfData(testCase.getParameters(), testCase.getDataQuality(),"", null, null);
                 } else {
                     return ResponseUtil.getBadRequestResponse("Type of the TestCase doesn't match!");
                 }
@@ -189,7 +189,7 @@ public class TestCaseServiceImpl implements TestCaseService {
                 if (testCase.getType().equalsIgnoreCase("comparator") && Objects.nonNull(testCase.getDataComparator())) {
                     result = dataComparatorService.dataReconcile(testCase.getParameters(), testCase.getDataComparator());
                 } else if (testCase.getType().equalsIgnoreCase("quality") && Objects.nonNull(testCase.getDataQuality())) {
-                    result = dataQualityService.checkQualityOfData(testCase.getParameters(), testCase.getDataQuality());
+                    result = dataQualityService.checkQualityOfData(testCase.getParameters(), testCase.getDataQuality(), "",null, null);
                 } else {
                     return ResponseUtil.getBadRequestResponse("Type of the TestCase doesn't match!");
                 }
@@ -213,7 +213,7 @@ public class TestCaseServiceImpl implements TestCaseService {
     }
 
     @Override
-    public ResponseEntity<ApiResponse> execute1(String testCaseId, String userId) {
+    public ResponseEntity<ApiResponse> executeSynchronously(String testCaseId, String userId) {
         long st = System.currentTimeMillis();
         TestCase testCase = testCaseDao.findById(testCaseId);
         String projectId = testCase.getProjectId();
@@ -241,14 +241,18 @@ public class TestCaseServiceImpl implements TestCaseService {
 
                 // THIS is the new call
                 result = comparatorExecutionService.executeComparator(
-                        testCase, project, user
+                        testCase, project, user,null
                 );
 
             } else if ("quality".equalsIgnoreCase(testCase.getType())) {
 
+                String executionId = null;
                 result = dataQualityService.checkQualityOfData(
                         testCase.getParameters(),
-                        testCase.getDataQuality()
+                        testCase.getDataQuality(),
+                        executionId,
+                        project,
+                        user
                 );
 
             } else {
@@ -278,6 +282,77 @@ public class TestCaseServiceImpl implements TestCaseService {
             );
         }
     }
+
+    @Override
+    public ResponseEntity<ApiResponse> executeAsynchronously(String testCaseId, String userId) {
+        TestCase testCase = testCaseDao.findById(testCaseId);
+        if (Objects.isNull(testCase)) {
+            return ResponseUtil.getBadRequestResponse("TestCase with given Id is not present");
+        }
+        String projectId = testCase.getProjectId();
+        Project project = projectDao.getProject(projectId);
+        User user = userDao.findUserByUserId(userId);
+
+        if (Objects.nonNull(user) && Objects.nonNull(project)) {
+            if (user.getRole().equalsIgnoreCase(Constants.ADMIN) || user.getProjectsAllocated().contains(projectId)) {
+
+                Result result = new Result();
+                result.setTestCaseId(testCase.getId());
+                result.setProjectName(project.getProjectName());
+                result.setProjectId(projectId);
+                result.setCreateEntity(user.getUsername(), user.getEmail());
+                result.setModifiedEntity(user.getUsername(), user.getEmail());
+                result.setProjectName(project.getProjectName());
+                String executionId = sequenceUtil.generateSequence();
+                result.setExecutionId(executionId);
+                result.setExecutionStatus("Running");
+                result.setStatus("NA");
+                Map map = new LinkedHashMap<String, Object>();
+                map.put("datasetARecordCount", 100);
+                map.put("datasetBRecordCount", 95);
+                map.put("matchingRecordDatasetA", 90);
+                map.put("matchingRecordDatasetB", 90);
+                map.put("missingInTarget", new ArrayList<>());
+                map.put("extraInTarget", new ArrayList<>());
+                map.put("mismatchedData", new ArrayList<>());
+                result.setResults(map);
+                result = resultDao.saveResult(result);
+
+                if (testCase.getType().equalsIgnoreCase("comparator") && Objects.nonNull(testCase.getDataComparator())) {
+                     CompletableFuture.runAsync(() -> {
+                        try {
+                            comparatorExecutionService.executeComparator(
+                                    testCase, project, user, executionId
+                            );
+                        } catch (Exception e) {
+                            e.printStackTrace();
+
+                        }
+                    });
+
+                } else if (testCase.getType().equalsIgnoreCase("quality") && Objects.nonNull(testCase.getDataQuality())) {
+                    CompletableFuture.runAsync(() -> {
+                        try {
+                            dataQualityService.checkQualityOfData(
+                                    testCase.getParameters(),
+                                    testCase.getDataQuality(),
+                                    executionId,
+                                    project,
+                                    user
+                            );
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    });
+                } else {
+                    return ResponseUtil.getBadRequestResponse("Type of the TestCase doesn't match!");
+                }
+                return ResponseUtil.getOkResponse(result);
+            }
+            return ResponseUtil.getBadRequestResponse("User doesn't have access to the Project!");
+        }
+        return ResponseUtil.getBadRequestResponse("Project or User doesn't exist!");
+    }
     @Override
     public ResponseEntity<ApiResponse> executeAsync(String testCaseId, String userId) {
         TestCase testCase = testCaseDao.findById(testCaseId);
@@ -302,7 +377,6 @@ public class TestCaseServiceImpl implements TestCaseService {
                 result.setExecutionStatus("Running");
                 result.setStatus("NA");
                 result = resultDao.saveResult(result);
-
                 Result finalResult = result;
                 if (testCase.getType().equalsIgnoreCase("comparator") && Objects.nonNull(testCase.getDataComparator())) {
                     CompletableFuture.runAsync(() -> dataComparatorService.dataReconcile(testCase.getParameters(), testCase.getDataComparator(), finalResult));

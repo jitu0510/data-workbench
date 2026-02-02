@@ -16,7 +16,7 @@ public class DataQualityRuleValidator {
         // -----------------------------
         // 1. Nullability check
         // -----------------------------
-        String strValue = value.toString().trim();
+        String strValue = value!=null ? value.toString().trim() : null;
         if (value == null) {
             if (Boolean.FALSE.equals(rule.getAllowNull())) {
                 errors.add("Null value not allowed");

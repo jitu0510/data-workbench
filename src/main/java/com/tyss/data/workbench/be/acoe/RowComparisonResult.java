@@ -1,7 +1,10 @@
 package com.tyss.data.workbench.be.acoe;
 
+import lombok.Data;
+
 import java.util.Map;
 
+@Data
 public class RowComparisonResult {
 
     public enum Type {

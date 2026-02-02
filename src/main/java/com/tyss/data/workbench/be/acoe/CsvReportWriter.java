@@ -1,6 +1,5 @@
 package com.tyss.data.workbench.be.acoe;
 
-
 import com.tyss.data.workbench.be.acoe.entity.*;
 import org.springframework.stereotype.Service;
 
@@ -13,16 +12,16 @@ import java.util.*;
 public class CsvReportWriter {
 
     private static final String BASE_DIR = "C:\\ETL-Reports";
-
     private static final String COL_ROW_KEY = "ROW_KEY";
     private static final String COL_SIDE = "SIDE";
     private static final String COL_STATUS = "STATUS";
 
-    // ======================================================
-    // PUBLIC ENTRY POINT
-    // ======================================================
+    // ==========================================================
+    // PUBLIC ENTRY POINT (Now accepts List<ColumnMapping>)
+    // ==========================================================
     public static String writeJoinKeyDiffCsvReport(
-            List<RowComparisonResult> results
+            List<RowComparisonResult> results,
+            List<ColumnMapping> mappings
     ) throws Exception {
 
         File dir = new File(BASE_DIR);
@@ -32,119 +31,49 @@ public class CsvReportWriter {
                 BASE_DIR + "\\join_key_csv_" + System.currentTimeMillis();
         new File(reportDir).mkdirs();
 
-        // -------------------------
-        // Determine columns
-        // -------------------------
+        // Build source-column list only
         Set<String> columnSet = new LinkedHashSet<>();
-        for (RowComparisonResult r : results) {
-            if (r.sourceRow != null) {
-                columnSet.addAll(r.sourceRow.keySet());
-                break;
-            }
-            if (r.targetRow != null) {
-                columnSet.addAll(r.targetRow.keySet());
-                break;
-            }
+
+        // ALWAYS build using mapping source columns
+        for (ColumnMapping m : mappings) {
+            columnSet.add(m.getSourceColumnName().toLowerCase());
         }
+
         List<String> columns = new ArrayList<>(columnSet);
 
+
+        System.out.println(mappings);
+        Map<String, String> columnMap = toMappingMap(mappings);
+
         writeSummary(results, reportDir);
-        writeOnlySource(results, columns, reportDir);
-        writeOnlyTarget(results, columns, reportDir);
-        writeComparison(results, columns, reportDir);
-        writeMismatchedOnly(results, columns, reportDir);
+        writeOnlySource(results, columns, reportDir, columnMap);
+        writeOnlyTarget(results, columns, reportDir, columnMap);
+        writeComparison(results, columns, reportDir, columnMap);
+        writeMismatchedOnly(results, columns, reportDir, columnMap);
 
         return reportDir;
     }
 
-    // ======================================================
-// RELATIONSHIP REPORT
-// ======================================================
-    // ======================================================
-// RELATIONSHIP REPORT (supports composite keys)
-// ======================================================
-    // ======================================================
-// RELATIONSHIP REPORT FROM TREE (RelationshipNode)
-// ======================================================
-    public static void writeRelationshipNodeReport(
-            RelationshipNode root
-    ) throws Exception {
+    // ==========================================================
+    // Convert mapping list → lookup map
+    // ==========================================================
+    private static Map<String, String> toMappingMap(List<ColumnMapping> mappings) {
+        Map<String, String> map = new HashMap<>();
+        if (mappings == null) return map;
 
-        try (BufferedWriter bw = writer(BASE_DIR, "relationships.csv")) {
-
-            // HEADER
-            bw.write("PARENT_TABLE,CHILD_TABLE,PARENT_COLUMN,CHILD_COLUMN,CONSTRAINT_NAME\n");
-
-            // RECURSIVE WALKER
-            writeNodeRecursive(root, null, bw);
+        for (ColumnMapping m : mappings) {
+            map.put(
+                    m.getSourceColumnName().toLowerCase(),
+                    m.getTargetColumnName().toLowerCase()
+            );
         }
-    }
-
-    private static void writeNodeRecursive(
-            RelationshipNode current,
-            RelationshipNode parent,
-            BufferedWriter bw
-    ) throws Exception {
-
-        // If parent exists → write relationship row(s)
-        if (parent != null && current.getFkColumns() != null) {
-
-            for (TableRelationship.ColumnMapping map : current.getFkColumns()) {
-
-                bw.write(escape(parent.getTable()));
-                bw.write(",");
-                bw.write(escape(current.getTable()));
-                bw.write(",");
-                bw.write(escape(map.getParentColumn()));
-                bw.write(",");
-                bw.write(escape(map.getChildColumn()));
-                bw.write(",");
-                bw.write(escape(map.getConstraintName()));
-                bw.write("\n");
-            }
-        }
-
-        // Recurse into children
-        if (current.getChildren() != null) {
-            for (RelationshipNode child : current.getChildren()) {
-                writeNodeRecursive(child, current, bw);
-            }
-        }
+        return map;
     }
 
 
-    public void generateDqReport(
-            List<DqCsvReportRow> csvRows
-
-    ) throws Exception {
-
-        writeCsvReport(csvRows);
-    }
-
-
-    public void writeCsvReport(List<DqCsvReportRow> rows) throws Exception {
-
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(BASE_DIR+ "\\Rules_csv_" + System.currentTimeMillis()+".csv"))) {
-
-            writer.write("Primary Key,Column Name,Value,Valid,Errors");
-            writer.newLine();
-
-            for (DqCsvReportRow r : rows) {
-                writer.write(
-                        escape(String.valueOf(r.getPrimaryKey())) + "," +
-                                escape(r.getColumnName()) + "," +
-                                escape(String.valueOf(r.getValue())) + "," +
-                                (r.isValid() ? "PASS" : "FAIL") + "," +
-                                escape(String.join("; ", r.getErrors()))
-                );
-                writer.newLine();
-            }
-        }
-    }
-
-    // ======================================================
-    // SUMMARY
-    // ======================================================
+    // ==========================================================
+    // SUMMARY REPORT
+    // ==========================================================
     private static void writeSummary(
             List<RowComparisonResult> results,
             String dir
@@ -167,9 +96,11 @@ public class CsvReportWriter {
                 case MATCHED -> {
                     totalSource++;
                     totalTarget++;
+
                     boolean hasMismatch =
                             r.cellDiff != null &&
                                     r.cellDiff.values().stream().anyMatch(Boolean.TRUE::equals);
+
                     if (hasMismatch) mismatched++;
                     else matched++;
                 }
@@ -187,13 +118,14 @@ public class CsvReportWriter {
         }
     }
 
-    // ======================================================
+    // ==========================================================
     // ONLY IN SOURCE
-    // ======================================================
+    // ==========================================================
     private static void writeOnlySource(
             List<RowComparisonResult> results,
             List<String> columns,
-            String dir
+            String dir,
+            Map<String, String> mapping
     ) throws Exception {
 
         try (BufferedWriter bw = writer(dir, "only_in_source.csv")) {
@@ -208,19 +140,21 @@ public class CsvReportWriter {
                         "SOURCE",
                         "ONLY_IN_SOURCE",
                         columns,
-                        r.sourceRow
+                        r.sourceRow,
+                        mapping
                 );
             }
         }
     }
 
-    // ======================================================
+    // ==========================================================
     // ONLY IN TARGET
-    // ======================================================
+    // ==========================================================
     private static void writeOnlyTarget(
             List<RowComparisonResult> results,
             List<String> columns,
-            String dir
+            String dir,
+            Map<String, String> mapping
     ) throws Exception {
 
         try (BufferedWriter bw = writer(dir, "only_in_target.csv")) {
@@ -235,19 +169,21 @@ public class CsvReportWriter {
                         "TARGET",
                         "ONLY_IN_TARGET",
                         columns,
-                        r.targetRow
+                        r.targetRow,
+                        mapping
                 );
             }
         }
     }
 
-    // ======================================================
-    // ROW & CELL COMPARISON
-    // ======================================================
+    // ==========================================================
+    // MATCHED + DIFF REPORT
+    // ==========================================================
     private static void writeComparison(
             List<RowComparisonResult> results,
             List<String> columns,
-            String dir
+            String dir,
+            Map<String, String> mapping
     ) throws Exception {
 
         try (BufferedWriter bw = writer(dir, "row_cell_comparison.csv")) {
@@ -263,40 +199,25 @@ public class CsvReportWriter {
 
                 String status = hasMismatch ? "MISMATCHED" : "MATCHED";
 
-                // SOURCE
-                writeRow(
-                        bw,
-                        r.rowKey,
-                        "SOURCE",
-                        status,
-                        columns,
-                        r.sourceRow
-                );
+                writeRow(bw, r.rowKey, "SOURCE", status, columns, r.sourceRow, mapping);
+                writeRow(bw, r.rowKey, "TARGET", status, columns, r.targetRow, mapping);
 
-                // TARGET
-                writeRow(
-                        bw,
-                        r.rowKey,
-                        "TARGET",
-                        status,
-                        columns,
-                        r.targetRow
-                );
-
-                // EMPTY SPACER ROW
-                bw.write("\n");
+                bw.write("\n"); // spacer
             }
         }
     }
 
+    // ==========================================================
+    // MISMATCHED ONLY
+    // ==========================================================
     private static void writeMismatchedOnly(
             List<RowComparisonResult> results,
             List<String> columns,
-            String dir
+            String dir,
+            Map<String, String> mapping
     ) throws Exception {
 
         try (BufferedWriter bw = writer(dir, "mismatched_only.csv")) {
-
             writeHeader(bw, columns);
 
             for (RowComparisonResult r : results) {
@@ -309,43 +230,18 @@ public class CsvReportWriter {
 
                 if (!hasMismatch) continue;
 
-                String status = "MISMATCHED";
+                writeRow(bw, r.rowKey, "SOURCE", "MISMATCHED", columns, r.sourceRow, mapping);
+                writeRow(bw, r.rowKey, "TARGET", "MISMATCHED", columns, r.targetRow, mapping);
 
-                // SOURCE
-                writeRow(
-                        bw,
-                        r.rowKey,
-                        "SOURCE",
-                        status,
-                        columns,
-                        r.sourceRow
-                );
-
-                // TARGET
-                writeRow(
-                        bw,
-                        r.rowKey,
-                        "TARGET",
-                        status,
-                        columns,
-                        r.targetRow
-                );
-
-                // Spacer
-                bw.write("\n");
+                bw.write("\n"); // spacer
             }
         }
     }
 
-
-    // ======================================================
-    // HELPERS
-    // ======================================================
-    private static void writeHeader(
-            BufferedWriter bw,
-            List<String> columns
-    ) throws Exception {
-
+    // ==========================================================
+    // WRITE HEADER
+    // ==========================================================
+    private static void writeHeader(BufferedWriter bw, List<String> columns) throws Exception {
         bw.write(COL_ROW_KEY + "," + COL_SIDE + "," + COL_STATUS);
         for (String c : columns) {
             bw.write("," + escape(c));
@@ -353,13 +249,17 @@ public class CsvReportWriter {
         bw.write("\n");
     }
 
+    // ==========================================================
+    // WRITE ROW (mapping-aware)
+    // ==========================================================
     private static void writeRow(
             BufferedWriter bw,
             String rowKey,
             String side,
             String status,
             List<String> columns,
-            Map<String, Object> data
+            Map<String, Object> data,
+            Map<String, String> mapping
     ) throws Exception {
 
         bw.write(escape(rowKey));
@@ -367,19 +267,71 @@ public class CsvReportWriter {
         bw.write("," + status);
 
         for (String col : columns) {
-            Object v = data != null ? data.get(col) : null;
-            bw.write("," + escape(v));
+
+            Object value = null;
+
+            if (data != null) {
+
+                String sourceCol = col.toLowerCase();
+
+                if (side.equals("SOURCE")) {
+                    value = data.get(sourceCol);
+                } else {
+                    String targetCol = mapping.getOrDefault(sourceCol, sourceCol);
+
+                    // *** SUPER IMPORTANT FIX ***
+                    // Make lookup case-insensitive against targetRow
+                    value = data.get(targetCol.toLowerCase());
+                }
+            }
+
+            bw.write("," + escape(value));
         }
+
         bw.write("\n");
     }
 
+
+
+    // ==========================================================
+    // HELPERS
+    // ==========================================================
     private static BufferedWriter writer(String dir, String file)
             throws Exception {
         return new BufferedWriter(
                 new FileWriter(dir + File.separator + file),
-                1024 * 1024 // 1MB buffer (FAST)
+                1024 * 1024
         );
     }
+
+    public void generateDqReport(
+            List<DqCsvReportRow> csvRows
+
+    ) throws Exception {
+
+        writeCsvReport(csvRows);
+    }
+
+    public void writeCsvReport(List<DqCsvReportRow> rows) throws Exception {
+
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(BASE_DIR+ "\\Rules_csv_" + System.currentTimeMillis()+".csv"))) {
+
+            writer.write("Primary Key,Column Name,Value,Valid,Errors");
+            writer.newLine();
+
+            for (DqCsvReportRow r : rows) {
+                writer.write(
+                        escape(String.valueOf(r.getPrimaryKey())) + "," +
+                                escape(r.getColumnName()) + "," +
+                                escape(String.valueOf(r.getValue())) + "," +
+                                (r.isValid() ? "PASS" : "FAIL") + "," +
+                                escape(String.join("; ", r.getErrors()))
+                );
+                writer.newLine();
+            }
+        }
+    }
+
 
     private static String escape(Object v) {
         if (v == null) return "";
@@ -391,4 +343,3 @@ public class CsvReportWriter {
         return s;
     }
 }
-

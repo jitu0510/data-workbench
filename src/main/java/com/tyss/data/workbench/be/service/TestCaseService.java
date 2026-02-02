@@ -20,8 +20,9 @@ public interface TestCaseService {
 
     ResponseEntity<ApiResponse> execute(String tescaseId, String userId) throws Exception;
 
-    ResponseEntity<ApiResponse> execute1(String tescaseId, String userId);
+    ResponseEntity<ApiResponse> executeSynchronously(String tescaseId, String userId);
 
+    ResponseEntity<ApiResponse> executeAsynchronously(String testCaseId, String userId);
 
     ResponseEntity<ApiResponse> getTestCaseResult(String testCaseId);
 

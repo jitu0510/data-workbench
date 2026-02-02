@@ -20,6 +20,10 @@ public class ColumnMapping {
     private String sourceDateFormat;
     private String targetDateFormat;
 
+    private String sourceTimestampFormat;
+    private String targetTimestampFormat;
+
+
     private Boolean compareFlag;  //comparison required or not
 
 }

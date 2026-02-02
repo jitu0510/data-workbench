@@ -6,10 +6,7 @@ import com.tyss.data.workbench.be.acoe.*;
 import com.tyss.data.workbench.be.acoe.entity.*;
 import com.tyss.data.workbench.be.dao.ResultDao;
 import com.tyss.data.workbench.be.data.model.dto.FactDto;
-import com.tyss.data.workbench.be.data.model.entities.DataConnection;
-import com.tyss.data.workbench.be.data.model.entities.DataQuality;
-import com.tyss.data.workbench.be.data.model.entities.MetaDataComparisionResult;
-import com.tyss.data.workbench.be.data.model.entities.Result;
+import com.tyss.data.workbench.be.data.model.entities.*;
 import com.tyss.data.workbench.be.service.AmazonClientService;
 import com.tyss.data.workbench.be.service.CellFormatingService;
 import com.tyss.data.workbench.be.service.DynamicDataSourceService;
@@ -63,8 +60,9 @@ public class DataQualityService {
     @Autowired
     private CsvReportWriter csvReportWriter;
 
-    public Result checkQualityOfData(Map<String, Object> parameters, DataQuality dataQuality) throws Exception {
+    public Result checkQualityOfData(Map<String, Object> parameters, DataQuality dataQuality, String executionId, Project project, User user) throws Exception {
 
+        long st = System.currentTimeMillis();
         long startTime = System.currentTimeMillis();
         Map<String, Object> sourceConnectionMap = (Map<String, Object>) parameters.get("sourceConnection");
         DataConnection sourceConnection = objectMapper.convertValue(sourceConnectionMap, DataConnection.class);
@@ -139,7 +137,7 @@ public class DataQualityService {
 
 
        // System.out.println(csvRows);
-        csvReportWriter.generateDqReport(csvRows);
+       csvReportWriter.generateDqReport(csvRows);
 
 
         //csvReportWriter.writeRelationshipNodeReport(relationship);
@@ -151,7 +149,7 @@ public class DataQualityService {
 
         Result result = new Result();
         Map<String, Object> resultMap = new LinkedHashMap<>();
-        resultMap.put("Meta Data Comparision Result", metaDataComparisionResults);
+        resultMap.put("Meta Data Comparison Result", metaDataComparisionResults);
         resultMap.put("Aggregate Result", dataQualityAggregateResult);
 //        resultMap.put("Primary Key Result",primaryResult);
         result.setResults(resultMap);
@@ -211,6 +209,18 @@ public class DataQualityService {
                 } catch (IOException e) {
                     System.out.println(e.getMessage());
                 }
+            }
+            if(Objects.nonNull(executionId)){
+                Result dbResult = resultDao.findExecutionResultById(executionId);
+                dbResult.setProjectName(project.getProjectName());
+                dbResult.setResultFileName("C:/Data_workbench_results/" + fileName);
+                dbResult.setExecutionStatus("Completed");
+                dbResult.setStatus(result.getStatus());
+                long et = System.currentTimeMillis();
+                dbResult.setExecutionDuration((et - st));
+                resultDao.saveResult(dbResult);
+                System.out.println("Result Saved");
+                return dbResult;
             }
         } catch (Exception e) {
             e.printStackTrace();

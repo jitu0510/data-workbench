@@ -111,7 +111,6 @@ public class UnifiedRowComparator {
             boolean equal = compareValues(sVal, tVal, mapping);
             diff.put(srcCol, !equal);
         }
-
         return diff;
     }
 
@@ -120,6 +119,14 @@ public class UnifiedRowComparator {
     // SAFE VALUE COMPARISON
     // =====================================================
     private static boolean compareValues(Object a, Object b, ColumnMapping mapping) {
+
+        // 0️⃣ Timestamp comparison (highest priority)
+        Long ts1 = parseTimestamp(a, mapping.getSourceTimestampFormat());
+        Long ts2 = parseTimestamp(b, mapping.getTargetTimestampFormat());
+
+        if (ts1 != null && ts2 != null) {
+            return Objects.equals(ts1, ts2);
+        }
 
         // 1️⃣ Date comparison using user-provided formats
         Long d1 = parseDateWithFormat(a, mapping.getSourceDateFormat());
@@ -157,22 +164,27 @@ public class UnifiedRowComparator {
             case NUMERIC_TOLERANCE -> {
                 if (a == null || b == null) yield false;
 
-                double tol = mapping.getTolerance() != null ? mapping.getTolerance() : 0.0;
-
                 try {
-                    double x = Double.parseDouble(a.toString());
-                    double y = Double.parseDouble(b.toString());
-                    yield Math.abs(x - y) <= tol;
+                    BigDecimal x = new BigDecimal(a.toString());
+                    BigDecimal y = new BigDecimal(b.toString());
+                    BigDecimal tol = mapping.getTolerance() != null
+                            ? BigDecimal.valueOf(mapping.getTolerance())
+                            : BigDecimal.ZERO;
+
+                    BigDecimal diff = x.subtract(y).abs();
+                    System.out.println(x.subtract(y));
+                    System.out.println("Difference: "+diff);
+                    yield diff.compareTo(tol) <= 0;
                 } catch (Exception e) {
                     yield false;
                 }
             }
+
         };
     }
 
     private static Long parseDateWithFormat(Object value, String format) {
         if (value == null || format == null || format.isBlank()) return null;
-
         try {
             java.time.format.DateTimeFormatter formatter =
                     java.time.format.DateTimeFormatter.ofPattern(format.trim());
@@ -198,6 +210,40 @@ public class UnifiedRowComparator {
             }
         }
     }
+
+    private static Long parseTimestamp(Object value, String format) {
+        if (value == null || format == null || format.isBlank()) return null;
+
+        String s = value.toString().trim();
+        if (s.isEmpty() || s.equalsIgnoreCase("null")) return null;
+
+        try {
+            // Full timestamp pattern
+            java.time.format.DateTimeFormatter formatter =
+                    java.time.format.DateTimeFormatter.ofPattern(format.trim());
+
+            return java.time.LocalDateTime.parse(s, formatter)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli();
+        }
+        catch (Exception e1) {
+            try {
+                // Fallback: Date-only
+                java.time.format.DateTimeFormatter formatter =
+                        java.time.format.DateTimeFormatter.ofPattern(format.trim());
+
+                return java.time.LocalDate.parse(s, formatter)
+                        .atStartOfDay(java.time.ZoneId.systemDefault())
+                        .toInstant()
+                        .toEpochMilli();
+            }
+            catch (Exception e2) {
+                return null; // parsing failed
+            }
+        }
+    }
+
 
 
 
@@ -248,10 +294,8 @@ public class UnifiedRowComparator {
             Object rawPk = row.get(pk);
             Object normPk = normalizeKey(rawPk);
             if (normPk == null) continue;
-
             index.put(normPk, normalizeRow(row));
         }
-
         return index;
     }
 
@@ -304,6 +348,7 @@ public class UnifiedRowComparator {
         if (value instanceof Number n) return new BigDecimal(n.toString()).stripTrailingZeros().toPlainString();
         if (value instanceof java.sql.Date d) return d.toLocalDate().toString();
         if (value instanceof Timestamp ts) return ts.toInstant().toEpochMilli();
+        if (value instanceof Number n) return n.longValue();  // epoch value
         if (value instanceof java.util.Date d) return d.toInstant().toEpochMilli();
         if (value instanceof ObjectId) return value.toString();
         if (value instanceof Document) return ((Document) value).toJson();

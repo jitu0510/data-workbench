@@ -2,6 +2,7 @@ package com.tyss.data.workbench.be.acoe;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tyss.data.workbench.be.dao.ResultDao;
 import com.tyss.data.workbench.be.data.model.entities.Project;
 import com.tyss.data.workbench.be.data.model.entities.Result;
 import com.tyss.data.workbench.be.data.model.entities.TestCase;
@@ -15,9 +16,10 @@ import java.util.*;
 public class ComparatorExecutionService {
 
     private final DataComparatorEngine dataComparatorEngine;
-
-    public ComparatorExecutionService(DataComparatorEngine engine) {
+    private final ResultDao resultDao;
+    public ComparatorExecutionService(DataComparatorEngine engine, ResultDao resultDao) {
         this.dataComparatorEngine = engine;
+        this.resultDao = resultDao;
     }
 
     @Autowired
@@ -26,9 +28,11 @@ public class ComparatorExecutionService {
     public Result executeComparator(
             TestCase testCase,
             Project project,
-            User user
+            User user,
+            String executionId
     ) throws Exception {
 
+        long st = System.currentTimeMillis();
         // ------------------------------------
         // 1️⃣ Deserialize configs safely
         // ------------------------------------
@@ -63,7 +67,8 @@ public class ComparatorExecutionService {
 //                );
 
        // String reportPath = CsvReportWriterForMapping.writeJoinKeyDiffCsvReport(comparisonResults, testCase.getDataComparator().getMappingList());
-        String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults);
+        System.out.println(comparisonResults);
+        String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList());
 
        // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
 
@@ -91,6 +96,22 @@ public class ComparatorExecutionService {
 
         result.setResults(map);
 
+        if(Objects.nonNull(executionId)) {
+            Result dbResult = resultDao.findExecutionResultById(executionId);
+            dbResult.setProjectName(project.getProjectName());
+            dbResult.setReportPath(reportPath);
+            dbResult.setExecutionStatus("Completed");
+            dbResult.setStatus("Passed");
+            long et = System.currentTimeMillis();
+            dbResult.setExecutionDuration((et - st));
+            dbResult.setResults(map);
+            resultDao.saveResult(dbResult);
+            System.out.println("Result Saved");
+            return dbResult;
+        }
         return result;
+
     }
+
+
 }
