@@ -121,6 +121,7 @@ public class ProjectController {
     @GetMapping("/getAllProjects")
     public ResponseEntity<ApiResponse> getAllProjects(
             @NotNull(message = "User email cannot be null") @NotBlank(message = "User email cannot be blank") @Email @RequestParam String userEmail) {
+        System.out.println("GetAllProjectsCalled");
         return projectService.getAllProjects(userEmail);
     }
 

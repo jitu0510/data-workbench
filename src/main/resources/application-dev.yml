@@ -25,14 +25,14 @@ hadoop:
         dir: C:/Users/User/Downloads/spark-3.5.1-bin-hadoop3/spark-3.5.1-bin-hadoop3
 
 # Logging configuration
-logging:
-    config: classpath:log4j.properties
-    level:
-        root: INFO
-        org:
-            springframework: INFO
-        com:
-            tyss: INFO
+#logging:
+#    config: classpath:log4j.properties
+#    level:
+#        root: INFO
+#        org:
+#            springframework: INFO
+#        com:
+#            tyss: INFO
 
 amazonProperties:
     accessKey: AKIAUHR7WC744SPSK6VX

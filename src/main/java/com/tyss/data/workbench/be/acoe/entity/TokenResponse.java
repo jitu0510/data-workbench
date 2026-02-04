@@ -1,0 +1,13 @@
+package com.tyss.data.workbench.be.acoe.entity;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class TokenResponse {
+
+    private String token;
+}
