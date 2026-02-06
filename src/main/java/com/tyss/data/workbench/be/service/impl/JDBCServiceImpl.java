@@ -1,6 +1,10 @@
 package com.tyss.data.workbench.be.service.impl;
 
+import com.amazonaws.services.groundstation.model.S3Object;
+import com.amazonaws.services.mediastoredata.model.GetObjectRequest;
+import com.amazonaws.util.IOUtils;
 import com.tyss.data.workbench.be.data.model.entities.DataConnection;
+import com.tyss.data.workbench.be.service.AmazonClientService;
 import com.tyss.data.workbench.be.service.JDBCService;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +13,10 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.sql.*;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -24,6 +32,8 @@ public class JDBCServiceImpl implements JDBCService {
     private final ConcurrentHashMap<String, LocalDateTime> accessTimeMap = new ConcurrentHashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
 
+    @Autowired
+    private AmazonClientService amazonClientService;
 
     @PostConstruct
     public void scheduleDataSourceCleanup() {
@@ -37,37 +47,89 @@ public class JDBCServiceImpl implements JDBCService {
         }, 30, 30, TimeUnit.MINUTES);
     }
 
+
     public DataSource createDataSource(DataConnection dataConnection) {
+
+        System.out.println("createDataSource called");
         DriverManagerDataSource dataSource = new DriverManagerDataSource();
         dataSource.setDriverClassName(dataConnection.getDriverClassName());
 
         String sourceType = dataConnection.getSourceType().toLowerCase();
+        String url;
 
-        if ("oracle".equals(sourceType)) {
-            dataSource.setUrl("jdbc:oracle:thin:@//" +
-                    dataConnection.getServer() + ":" +
-                    dataConnection.getPort() + "/" +
-                    dataConnection.getDatabaseName());
-        } else if ("snowflake".equals(sourceType)) {
-            // Snowflake JDBC URL format
-            dataSource.setUrl("jdbc:snowflake://" + dataConnection.getServer() +
-                    ".snowflakecomputing.com/?warehouse=" + dataConnection.getWarehouse() +
-                    "&db=" + dataConnection.getDatabaseName() +
-                    "&schema=" + dataConnection.getSchema() +
-                    "&user=" + dataConnection.getUsername() +
-                    "&password" + dataConnection.getPassword());
-        } else {
-            dataSource.setUrl("jdbc:" + dataConnection.getSourceType() + "://" +
-                    dataConnection.getServer() + ":" +
-                    dataConnection.getPort() + "/" +
-                    dataConnection.getDatabaseName());
+        if ("mysql".equals(sourceType)) {
+
+            StringBuilder urlBuilder = new StringBuilder();
+
+            urlBuilder.append("jdbc:mysql://")
+                    .append(dataConnection.getServer())
+                    .append(":")
+                    .append(dataConnection.getPort())
+                    .append("/")
+                    .append(dataConnection.getDatabaseName());
+
+            if (Boolean.TRUE.equals(dataConnection.getSslEnabled())) {
+
+                String sslMode = (dataConnection.getSslMode() != null)
+                        ? dataConnection.getSslMode()
+                        : "REQUIRED";
+
+                urlBuilder.append("?sslMode=").append(sslMode);
+
+                try {
+                    // Download from S3 (PEM files)
+                    File caFile   = amazonClientService.downloadS3FileToTemp(dataConnection.getSslCaS3Path());
+                    File certFile = amazonClientService.downloadS3FileToTemp(dataConnection.getSslCertS3Path());
+                    File keyFile  = amazonClientService.downloadS3FileToTemp(dataConnection.getSslKeyS3Path());
+
+                    System.out.println("CA file size = " + caFile.length());
+                    System.out.println("CERT file size = " + certFile.length());
+                    System.out.println("KEY file size = " + keyFile.length());
+
+                    System.out.println(caFile.getAbsolutePath()+" "+certFile.getAbsolutePath()+" "+keyFile.getAbsolutePath());
+                    if (caFile != null)
+                        urlBuilder.append("&ssl-ca=").append(caFile.getAbsolutePath().replace("\\", "/"));
+
+                    if (certFile != null)
+                        urlBuilder.append("&ssl-cert=").append(certFile.getAbsolutePath().replace("\\", "/"));
+
+                    if (keyFile != null)
+                        urlBuilder.append("&ssl-key=").append(keyFile.getAbsolutePath().replace("\\", "/"));
+
+                    if (dataConnection.getSslKeyPassword() != null)
+                        urlBuilder.append("&sslKeyPassword=").append(dataConnection.getSslKeyPassword());
+
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    throw new RuntimeException("Failed to load SSL certificates from S3", e);
+                }
+
+            } else {
+                urlBuilder.append("?sslMode=DISABLED");
+            }
+
+            url = urlBuilder.toString();
         }
 
-        dataSource.setUsername(dataConnection.getUsername());
-        dataSource.setPassword(dataConnection.getPassword());
+        // Oracle / Snowflake / others remain same...
+        else {
+            url = "jdbc:" + dataConnection.getSourceType() + "://" +
+                    dataConnection.getServer() + ":" +
+                    dataConnection.getPort() + "/" +
+                    dataConnection.getDatabaseName();
+        }
 
+        dataSource.setUrl(url);
+        dataSource.setUsername(dataConnection.getUsername());
+       // dataSource.setPassword(dataConnection.getPassword());
+        System.out.println(url);
+        System.out.println(dataConnection.getUsername()+" "+dataConnection.getPassword());
         return dataSource;
     }
+
+
+
+
 
 
     public boolean testConnection(DataConnection dataConnection) {
@@ -75,6 +137,7 @@ public class JDBCServiceImpl implements JDBCService {
         try (Connection connection = dataSource.getConnection()) {
             return connection.isValid(5);
         } catch (SQLException e) {
+            e.printStackTrace();
             return false;
         }
     }

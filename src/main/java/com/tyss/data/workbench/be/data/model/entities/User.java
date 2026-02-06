@@ -21,6 +21,6 @@ public class User extends BaseEntity {
     private String password;
     private String role;
     private String phoneNumber;
-    private Set<String> projectsAllocated;
+    private Set<String> projectsAllocated; //add projectIds
 
 }

@@ -94,4 +94,23 @@ public class AmazonClientServiceImpl implements AmazonClientService {
         }
     }
 
+    public File downloadS3FileToTemp(String s3Key) throws IOException {
+        if (s3Key == null) return null;
+
+        S3Object s3Object = s3client.getObject(new GetObjectRequest("fireflink-demo", s3Key));
+
+        // Create system temp file
+        File tempFile = File.createTempFile("mysql-ssl-", ".pem");
+       // tempFile.deleteOnExit(); // auto-clean on JVM exit
+
+        try (InputStream in = s3Object.getObjectContent();
+             FileOutputStream out = new FileOutputStream(tempFile)) {
+
+            com.amazonaws.util.IOUtils.copy(in, out);
+        }
+        System.out.println("Returning "+tempFile);
+
+        return tempFile;
+    }
+
 }
