@@ -25,6 +25,9 @@ public class ComparatorExecutionService {
     @Autowired
     private DataComparatorEngineForMapping dataComparatorEngineForMapping;
 
+    @Autowired
+    private CsvReportWriter csvReportWriter;
+
     public Result executeComparator(
             TestCase testCase,
             Project project,
@@ -68,7 +71,9 @@ public class ComparatorExecutionService {
 
        // String reportPath = CsvReportWriterForMapping.writeJoinKeyDiffCsvReport(comparisonResults, testCase.getDataComparator().getMappingList());
         System.out.println(comparisonResults);
-        String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList());
+
+        //String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList());
+        String reportPath = csvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList(),project.getProjectId(),executionId);
 
        // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
 
@@ -79,9 +84,9 @@ public class ComparatorExecutionService {
         result.setTestCaseId(testCase.getId());
         result.setProjectId(project.getProjectId());
         result.setProjectName(project.getProjectName());
-        result.setExecutionId(UUID.randomUUID().toString());
+        result.setExecutionId(executionId);
         result.setReportPath(reportPath);
-
+        result.setResultFileName(reportPath);
         result.setCreateEntity(user.getUsername(), user.getEmail());
         result.setModifiedEntity(user.getUsername(), user.getEmail());
 
@@ -100,6 +105,7 @@ public class ComparatorExecutionService {
             Result dbResult = resultDao.findExecutionResultById(executionId);
             dbResult.setProjectName(project.getProjectName());
             dbResult.setReportPath(reportPath);
+            dbResult.setResultFileName(reportPath);
             dbResult.setExecutionStatus("Completed");
             dbResult.setStatus("Passed");
             long et = System.currentTimeMillis();

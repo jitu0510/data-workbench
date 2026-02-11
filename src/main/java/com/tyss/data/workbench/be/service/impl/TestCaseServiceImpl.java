@@ -91,13 +91,13 @@ public class TestCaseServiceImpl implements TestCaseService {
                 testCase = testCaseDao.saveTestCase(testCase);
 
                 if (Objects.nonNull(testCase)) {
-//                    result.setExecutionId(UUID.randomUUID().toString());
+                    result.setExecutionId(UUID.randomUUID().toString());
                     result.setTestCaseId(testCase.getId());
                     result.setProjectName(project.getProjectName());
                     result.setProjectId(projectId);
                     result.setCreateEntity(user.getUsername(), user.getEmail());
                     result.setModifiedEntity(user.getUsername(), user.getEmail());
-                    result.setExecutionId(sequenceUtil.generateSequence());
+                  //  result.setExecutionId(sequenceUtil.generateSequence());
                     result = resultDao.saveResult(result);
                     return ResponseUtil.getOkResponse(result);
                 }
@@ -201,7 +201,8 @@ public class TestCaseServiceImpl implements TestCaseService {
                     result.setCreateEntity(user.getUsername(), user.getEmail());
                     result.setModifiedEntity(user.getUsername(), user.getEmail());
                     result.setProjectName(project.getProjectName());
-                    result.setExecutionId(sequenceUtil.generateSequence());
+                 //   result.setExecutionId(sequenceUtil.generateSequence());
+                    result.setExecutionId(UUID.randomUUID().toString());
                     result = resultDao.saveResult(result);
                     return ResponseUtil.getOkResponse(result);
                 }
@@ -236,17 +237,18 @@ public class TestCaseServiceImpl implements TestCaseService {
 
         try {
             Result result;
+            String executionId = UUID.randomUUID().toString();
 
             if ("comparator".equalsIgnoreCase(testCase.getType())) {
 
                 // THIS is the new call
                 result = comparatorExecutionService.executeComparator(
-                        testCase, project, user,null
+                        testCase, project, user, executionId
                 );
 
             } else if ("quality".equalsIgnoreCase(testCase.getType())) {
 
-                String executionId = null;
+
                 result = dataQualityService.checkQualityOfData(
                         testCase.getParameters(),
                         testCase.getDataQuality(),
@@ -268,7 +270,8 @@ public class TestCaseServiceImpl implements TestCaseService {
                 result.setCreateEntity(user.getUsername(), user.getEmail());
                 result.setModifiedEntity(user.getUsername(), user.getEmail());
                 result.setProjectName(project.getProjectName());
-                result.setExecutionId(sequenceUtil.generateSequence());
+//                result.setExecutionId(sequenceUtil.generateSequence());
+                result.setExecutionId(UUID.randomUUID().toString());
                 result = resultDao.saveResult(result);
                 return ResponseUtil.getOkResponse(result);
             }
@@ -303,15 +306,17 @@ public class TestCaseServiceImpl implements TestCaseService {
                 result.setCreateEntity(user.getUsername(), user.getEmail());
                 result.setModifiedEntity(user.getUsername(), user.getEmail());
                 result.setProjectName(project.getProjectName());
-                String executionId = sequenceUtil.generateSequence();
+               // String executionId = sequenceUtil.generateSequence();
+                String executionId = UUID.randomUUID().toString();
+//                result.setExecutionId(executionId);
                 result.setExecutionId(executionId);
                 result.setExecutionStatus("Running");
                 result.setStatus("NA");
                 Map map = new LinkedHashMap<String, Object>();
-                map.put("datasetARecordCount", 100);
-                map.put("datasetBRecordCount", 95);
-                map.put("matchingRecordDatasetA", 90);
-                map.put("matchingRecordDatasetB", 90);
+                map.put("datasetARecordCount", 0);
+                map.put("datasetBRecordCount", 0);
+                map.put("matchingRecordDatasetA", 0);
+                map.put("matchingRecordDatasetB", 0);
                 map.put("missingInTarget", new ArrayList<>());
                 map.put("extraInTarget", new ArrayList<>());
                 map.put("mismatchedData", new ArrayList<>());
@@ -373,7 +378,8 @@ public class TestCaseServiceImpl implements TestCaseService {
                 result.setCreateEntity(user.getUsername(), user.getEmail());
                 result.setModifiedEntity(user.getUsername(), user.getEmail());
                 result.setProjectName(project.getProjectName());
-                result.setExecutionId(sequenceUtil.generateSequence());
+//                result.setExecutionId(sequenceUtil.generateSequence());
+                result.setExecutionId(UUID.randomUUID().toString());
                 result.setExecutionStatus("Running");
                 result.setStatus("NA");
                 result = resultDao.saveResult(result);

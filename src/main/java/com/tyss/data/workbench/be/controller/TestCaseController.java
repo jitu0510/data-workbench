@@ -56,7 +56,7 @@ public class TestCaseController {
 
     @PostMapping("/executeTestCase")
     public ResponseEntity<ApiResponse> execute(@RequestParam String testCaseId, @RequestParam String userId) {
-       return testCaseService.executeSynchronously(testCaseId, userId);
+       return testCaseService.executeAsynchronously(testCaseId, userId);
     }
 
     @PostMapping("/executeAsync")

@@ -22,11 +22,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
+import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 @Service
 @RequiredArgsConstructor
@@ -60,65 +65,63 @@ public class DataQualityService {
     @Autowired
     private CsvReportWriter csvReportWriter;
 
-    public Result checkQualityOfData(Map<String, Object> parameters, DataQuality dataQuality, String executionId, Project project, User user) throws Exception {
+    public Result checkQualityOfData(Map<String, Object> parameters,
+                                     DataQuality dataQuality,
+                                     String executionId,
+                                     Project project,
+                                     User user) throws Exception {
 
         long st = System.currentTimeMillis();
         long startTime = System.currentTimeMillis();
+
+        // -------------------- INPUT PROCESSING --------------------
         Map<String, Object> sourceConnectionMap = (Map<String, Object>) parameters.get("sourceConnection");
         DataConnection sourceConnection = objectMapper.convertValue(sourceConnectionMap, DataConnection.class);
 
         String tableSchema = (String) parameters.get("sourceSchema");
         String tableName = (String) parameters.get("sourceTable");
-        Map<String,Boolean> aggregate=dataQuality.getAggregate();
-        List<MetaDataComparisionResult> metaDataComparisionResults = null;
-        Map<String, Map<String, Object>> dataQualityAggregateResult=null;
 
-      //  List<Map<String, Object>> sourceTableMetaData = dataRetrieverService.getTableMetadata(tableSchema ,tableName, sourceConnection);
-        List<Map<String, Object>> sourceTableMetaData = fullMetaDataRetrieverService.getFullTableMetadata(tableSchema ,tableName, sourceConnection);
+        Map<String, Boolean> aggregate = dataQuality.getAggregate();
+        List<MetaDataComparisionResult> metaDataComparisionResults = null;
+
+        List<Map<String, Object>> sourceTableMetaData =
+                fullMetaDataRetrieverService.getFullTableMetadata(tableSchema, tableName, sourceConnection);
+
         List<FactDto> expectedValue = dataQuality.getExpectedValue();
 
-        //System.out.println(sourceTableMetaData);
         if (Objects.nonNull(expectedValue) && !expectedValue.isEmpty()) {
             metaDataComparisionResults = compareSourceWithExpectedFacts(sourceTableMetaData, expectedValue);
         }
 
-        //Statics Data
-        Map<String, Map<String, Object>> staticsData = unifiedStatisticalProfilerService.computeStatistics(tableName, sourceTableMetaData, sourceConnection);
+        // Statistics
+        Map<String, Map<String, Object>> staticsData =
+                unifiedStatisticalProfilerService.computeStatistics(tableName, sourceTableMetaData, sourceConnection);
 
-       // List<TableRelationship> relationship = relationshipFinder.getChildrenOf("DEPARTMENT",tableSchema,sourceConnection);
-        RelationshipNode relationship = relationshipFinder.getHierarchy(tableName, tableSchema, sourceConnection);
-        System.out.println(relationship);
-        System.out.println(tableName);
+        // Relationship
+        RelationshipNode relationship =
+                relationshipFinder.getHierarchy(tableName, tableSchema, sourceConnection);
 
+        // -------------------- RULE VALIDATION --------------------
         dynamicDataSourceService.createDataSource(sourceConnection);
-        JdbcTemplate jdbc = dynamicDataSourceService.getJdbcTemplate(sourceConnection.getUrl());
         DataSource ds = jdbcService.createDataSource(sourceConnection);
-        DataQualityRuleValidator validator = new DataQualityRuleValidator();
 
-        Map<String, ColumnQualityRule> rules = dataQuality.getRules();
-
-        List<RuleValidationResult> results = new ArrayList<>();
         String primaryKeyColumn = jdbcService.getPrimaryKeys(ds, tableSchema, tableName).get(0);
         List<Map<String, Object>> rows = jdbcService.fetchRows(ds, tableName, primaryKeyColumn);
 
+        Map<String, ColumnQualityRule> rules = dataQuality.getRules();
+        DataQualityRuleValidator validator = new DataQualityRuleValidator();
+
         List<DqCsvReportRow> csvRows = new ArrayList<>();
 
-         // <-- or dynamic from metadata
-
         if (rules != null && !rules.isEmpty()) {
-
             for (Map<String, Object> row : rows) {
 
                 Object pkValue = row.get(primaryKeyColumn);
 
                 for (String col : rules.keySet()) {
-
                     ColumnQualityRule rule = rules.get(col);
-
                     if (rule != null) {
-
                         Object value = row.get(col);
-
                         RuleValidationResult r = validator.validate(col, value, rule);
 
                         csvRows.add(
@@ -135,100 +138,119 @@ public class DataQualityService {
             }
         }
 
+        // -------------------- TEMP DIRECTORY CREATION --------------------
+        Path tempDir = Files.createTempDirectory("temp_quality_report_");
+        Path reportFolder = tempDir.resolve("reports");
+        Files.createDirectories(reportFolder);
 
-       // System.out.println(csvRows);
-       csvReportWriter.generateDqReport(csvRows);
+        // -------------------- GENERATE CSV REPORTS --------------------
+        csvReportWriter.generateDqReport(csvRows, reportFolder);
 
+        // -------------------- AGGREGATE RESULT --------------------
+        Map<String, Map<String, Object>> dataQualityAggregateResult =
+                dataProfilingEngine.getDataQualityAggregate(tableName, sourceConnection, aggregate, dataQuality.getColumnNames());
 
-        //csvReportWriter.writeRelationshipNodeReport(relationship);
-       // dataQualityAggregateResult = this.getDataQualityAggregate(tableSchema+"."+tableName, sourceConnection, aggregate, dataQuality.getColumnNames());
-        dataQualityAggregateResult = dataProfilingEngine.getDataQualityAggregate(tableName,sourceConnection, aggregate,dataQuality.getColumnNames());
-
-//        Object primaryResult=checkPrimaryKeyConstraints(tableName,sourceConnection,dataQuality.getColumnNames());
         long endTime = System.currentTimeMillis();
 
         Result result = new Result();
         Map<String, Object> resultMap = new LinkedHashMap<>();
         resultMap.put("Meta Data Comparison Result", metaDataComparisionResults);
         resultMap.put("Aggregate Result", dataQualityAggregateResult);
-//        resultMap.put("Primary Key Result",primaryResult);
         result.setResults(resultMap);
-        result.setExecutionDuration(endTime-startTime);
+        result.setExecutionDuration(endTime - startTime);
 
-        if (Objects.nonNull(metaDataComparisionResults)) {
-            for (MetaDataComparisionResult metaDataComparisionResult : metaDataComparisionResults) {
-                if (metaDataComparisionResult.getResult().equalsIgnoreCase("Fail")) {
+        // Status Decision
+        result.setStatus("Pass");
+        if (metaDataComparisionResults != null) {
+            for (MetaDataComparisionResult r : metaDataComparisionResults) {
+                if ("Fail".equalsIgnoreCase(r.getResult())) {
                     result.setStatus("Fail");
                     break;
-                } else {
-                    result.setStatus("Pass");
                 }
             }
-        } else {
-            result.setStatus("Pass");
         }
 
+        // -------------------- GENERATE EXCEL INSIDE TEMP FOLDER --------------------
+        String excelName = "data_quality_report_" + UUID.randomUUID() + ".xlsx";
+        Path excelPath = reportFolder.resolve(excelName);
 
-        try (Workbook workbook = new SXSSFWorkbook()) {
+        try (Workbook workbook = new SXSSFWorkbook();
+             FileOutputStream fileOut = new FileOutputStream(excelPath.toFile())) {
+
             cellFormatingService.initializeCellStyles(workbook);
 
-//            // Create Summary Sheet
-//            Sheet summarySheet = workbook.createSheet("Summary");
-//            cellFormatingService.createSummarySheet(summarySheet, tableSchema, tableName, true);
-
-            // Create Meta Data Comparison Sheet
             Sheet metaDataSheet = workbook.createSheet("Meta Data");
             cellFormatingService.createMetaDataSheet(metaDataSheet, sourceTableMetaData);
+
             Sheet staticsDataSheet = workbook.createSheet("Statics");
             cellFormatingService.createStatisticsSheet(staticsDataSheet, staticsData);
+
             Sheet relationshipDataSheet = workbook.createSheet("Relationship");
             cellFormatingService.createRelationshipSheet(relationshipDataSheet, relationship);
-
-            // Create Aggregate Results Sheet
-//            if (dataQualityAggregateResult != null) {
-//                Sheet aggregateSheet = workbook.createSheet("Aggregate Results");
-//                cellFormatingService.createAggregateResultsSheet(aggregateSheet, dataQualityAggregateResult, aggregate);
-//            }
 
             Sheet aggregateSheet = workbook.createSheet("Data Profiling");
             cellFormatingService.createAggregateResultsSheet(aggregateSheet, dataQualityAggregateResult, aggregate);
 
-//            String fileName = amazonClient.uploadWorkbookToS3(workbook);
-//            result.setResultFileName(fileName);
+            workbook.write(fileOut);
+        }
 
-            String fileName = "data_reconciliation_report_" + UUID.randomUUID() + ".xlsx";
+        // -------------------- ZIP THE REPORT FOLDER --------------------
+        Path zipPath = Files.createTempFile("dq_report_zip_", ".zip");
 
-            try (FileOutputStream fileOut = new FileOutputStream("C:/Data_workbench_results/" + fileName)) {
-                workbook.write(fileOut);
-                result.setResultFileName("C:/Data_workbench_results/" + fileName);
-            } catch (IOException e) {
-                e.printStackTrace();                // Handle exceptions if necessary
-            } finally {
-                try {
-                    workbook.close(); // Ensure the workbook is closed to prevent resource leaks
-                } catch (IOException e) {
-                    System.out.println(e.getMessage());
-                }
-            }
-            if(Objects.nonNull(executionId)){
-                Result dbResult = resultDao.findExecutionResultById(executionId);
-                dbResult.setProjectName(project.getProjectName());
-                dbResult.setResultFileName("C:/Data_workbench_results/" + fileName);
-                dbResult.setExecutionStatus("Completed");
-                dbResult.setStatus(result.getStatus());
-                long et = System.currentTimeMillis();
-                dbResult.setExecutionDuration((et - st));
-                resultDao.saveResult(dbResult);
-                System.out.println("Result Saved");
-                return dbResult;
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new IllegalArgumentException("Something went wrong while saving file in S3 or creating workbook");
+        try (ZipOutputStream zs = new ZipOutputStream(Files.newOutputStream(zipPath))) {
+            Files.walk(reportFolder)
+                    .filter(path -> !Files.isDirectory(path))
+                    .forEach(path -> {
+                        ZipEntry entry = new ZipEntry(reportFolder.relativize(path).toString());
+                        try {
+                            zs.putNextEntry(entry);
+                            Files.copy(path, zs);
+                            zs.closeEntry();
+                        } catch (IOException ex) {
+                            throw new RuntimeException(ex);
+                        }
+                    });
+        }
+
+        // -------------------- UPLOAD ZIP TO S3 --------------------
+        String reportName = "dq_report_" + System.currentTimeMillis();
+        String s3Key = amazonClient.uploadZipToS3(
+                zipPath,
+                project.getProjectId(),
+                executionId,
+                reportName
+        );
+
+
+        result.setResultFileName(s3Key);
+
+
+        // -------------------- CLEANUP TEMP FOLDER + ZIP --------------------
+        try {
+            Files.walk(tempDir).sorted(Comparator.reverseOrder())
+                    .map(Path::toFile).forEach(File::delete);
+
+            Files.deleteIfExists(zipPath);
+        } catch (Exception ignore) {}
+
+        // -------------------- SAVE DB RESULT --------------------
+        if (Objects.nonNull(executionId)) {
+            Result dbResult = resultDao.findExecutionResultById(executionId);
+
+            dbResult.setProjectName(project.getProjectName());
+            dbResult.setResultFileName(s3Key);
+            dbResult.setReportPath(s3Key);
+            dbResult.setExecutionStatus("Completed");
+            dbResult.setStatus(result.getStatus());
+            dbResult.setExecutionDuration(System.currentTimeMillis() - st);
+
+            resultDao.saveResult(dbResult);
+            return dbResult;
         }
 
         return result;
     }
+
 
     public List<MetaDataComparisionResult>  compareSourceWithExpectedFacts(List<Map<String, Object>> sourceTableMetaData, List<FactDto> expectedFacts) {
         List<MetaDataComparisionResult> comparisonResults = new ArrayList<>();

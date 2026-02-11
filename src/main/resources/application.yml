@@ -44,6 +44,12 @@ amazonProperties:
 
 
 
+#logging:
+#    level:
+#        org.springframework.data.mongodb.core.MongoTemplate: DEBUG
+#        org.springframework.data.mongodb.core.MongoOperations: DEBUG
+
+
 
 
 

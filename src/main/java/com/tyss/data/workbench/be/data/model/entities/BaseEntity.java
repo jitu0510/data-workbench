@@ -9,7 +9,7 @@ import lombok.Data;
 public class BaseEntity {
 
     String createdOn;
-    String lastUpdateOn;
+    String lastUpdatedOn;
     String createdByName;
     String createdByEmail;
     String modifiedByName;
@@ -25,6 +25,6 @@ public class BaseEntity {
     public void setModifiedEntity(String userName, String userEmail){
         this.modifiedByEmail = userEmail;
         this.modifiedByName = userName;
-        this.lastUpdateOn = CommonUtils.getCurrentTime();
+        this.lastUpdatedOn = CommonUtils.getCurrentTime();
     }
 }

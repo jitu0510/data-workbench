@@ -38,7 +38,9 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/projects/**",
                                 "/api/**",
-                                "/user/api/login"
+                                "/user/api/login",
+                                "/api/file/**",
+                                "/api/result/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

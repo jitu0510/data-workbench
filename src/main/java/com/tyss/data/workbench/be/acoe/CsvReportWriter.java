@@ -1,15 +1,24 @@
 package com.tyss.data.workbench.be.acoe;
 
 import com.tyss.data.workbench.be.acoe.entity.*;
+import com.tyss.data.workbench.be.service.AmazonClientService;
+import com.tyss.data.workbench.be.utils.CommonUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class CsvReportWriter {
+
+    @Autowired
+    private AmazonClientService amazonClientService;
 
     private static final String BASE_DIR = "C:\\ETL-Reports";
     private static final String COL_ROW_KEY = "ROW_KEY";
@@ -42,6 +51,7 @@ public class CsvReportWriter {
         List<String> columns = new ArrayList<>(columnSet);
 
 
+
         System.out.println(mappings);
         Map<String, String> columnMap = toMappingMap(mappings);
 
@@ -52,6 +62,53 @@ public class CsvReportWriter {
         writeMismatchedOnly(results, columns, reportDir, columnMap);
 
         return reportDir;
+    }
+
+    public String writeJoinKeyDiffCsvReport(
+            List<RowComparisonResult> results,
+            List<ColumnMapping> mappings,
+            String projectId,
+            String executionId
+    ) throws Exception {
+
+        // 1. Create temp folder
+        Path tempDir = CommonUtils.createTempDir("temp_execution_results");
+        String folderName = "execution_result_" + System.currentTimeMillis();
+        Path reportDir = tempDir.resolve(folderName);
+        Files.createDirectories(reportDir);
+
+        // Build mapping columns
+        Set<String> columnSet = mappings.stream()
+                .map(m -> m.getSourceColumnName().toLowerCase())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        List<String> columns = new ArrayList<>(columnSet);
+        Map<String, String> columnMap = toMappingMap(mappings);
+
+        // 2. Write CSV files inside temp directory
+        writeSummary(results, reportDir.toString());
+        writeOnlySource(results, columns, reportDir.toString(), columnMap);
+        writeOnlyTarget(results, columns, reportDir.toString(), columnMap);
+        writeComparison(results, columns, reportDir.toString(), columnMap);
+        writeMismatchedOnly(results, columns, reportDir.toString(), columnMap);
+
+        try {
+            // 3. Zip the folder
+            Path zipPath = CommonUtils.zipDirectory(reportDir);
+
+            // 4. Upload to S3
+            String s3Key = amazonClientService.uploadZipToS3(zipPath, projectId, executionId,folderName);
+
+            // 5. Cleanup temp files
+            CommonUtils.deleteDirectory(tempDir);
+            Files.deleteIfExists(zipPath);
+
+            return s3Key;
+        } catch (Exception ex) {
+            // cleanup temp files even if error occurs
+            CommonUtils.deleteDirectory(tempDir);
+            throw ex;
+        }
     }
 
     // ==========================================================
@@ -305,16 +362,23 @@ public class CsvReportWriter {
     }
 
     public void generateDqReport(
-            List<DqCsvReportRow> csvRows
+            List<DqCsvReportRow> csvRows,
+            Path reportFolder
 
     ) throws Exception {
 
-        writeCsvReport(csvRows);
+        writeCsvReport(csvRows, reportFolder);
     }
 
-    public void writeCsvReport(List<DqCsvReportRow> rows) throws Exception {
+    public void writeCsvReport(List<DqCsvReportRow> rows, Path reportFolder) throws Exception {
 
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(BASE_DIR+ "\\Rules_csv_" + System.currentTimeMillis()+".csv"))) {
+        // Ensure folder exists
+        Files.createDirectories(reportFolder);
+
+        String fileName = "Rules_csv_" + System.currentTimeMillis() + ".csv";
+        Path csvPath = reportFolder.resolve(fileName);
+
+        try (BufferedWriter writer = Files.newBufferedWriter(csvPath)) {
 
             writer.write("Primary Key,Column Name,Value,Valid,Errors");
             writer.newLine();
@@ -331,6 +395,7 @@ public class CsvReportWriter {
             }
         }
     }
+
 
 
     private static String escape(Object v) {

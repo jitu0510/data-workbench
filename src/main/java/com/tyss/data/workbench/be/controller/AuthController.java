@@ -2,7 +2,9 @@ package com.tyss.data.workbench.be.controller;
 
 import com.tyss.data.workbench.be.acoe.entity.TokenResponse;
 import com.tyss.data.workbench.be.acoe.security.JwtUtil;
+import com.tyss.data.workbench.be.dao.UserDao;
 import com.tyss.data.workbench.be.data.model.dto.LoginDto;
+import com.tyss.data.workbench.be.data.model.entities.User;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -15,6 +17,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/auth")
@@ -32,18 +38,17 @@ public class AuthController {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private UserDao userDao;
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginDto request) {
 
         System.out.println("=== LOGIN REQUEST RECEIVED ===");
         System.out.println("PasswordEncoder class: " + passwordEncoder.getClass());
-
         System.out.println("Email from request  : " + request.getEmail());
-        System.out.println("Password (raw)      : " + (request.getPassword() != null ? request.getPassword() : "[NULL]"));
 
         try {
-            System.out.println("Calling AuthenticationManager.authenticate()...");
-
             Authentication authentication = authManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
                             request.getEmail(),
@@ -52,20 +57,33 @@ public class AuthController {
             );
 
             System.out.println("Authentication SUCCESSFUL");
-            System.out.println("Principal class: " + authentication.getPrincipal().getClass().getName());
 
-            UserDetails user = (UserDetails) authentication.getPrincipal();
+            UserDetails springUser = (UserDetails) authentication.getPrincipal();
+
+            // Fetch full user object from DB
+            User dbUser = userDao.findByEmail(request.getEmail());
 
             System.out.println("Loaded UserDetails:");
-            System.out.println(" - Username: " + user.getUsername());
-          //  System.out.println(" - Password starts with $2a$: " + user.getPassword().startsWith("$2a$"));
-            System.out.println(" - Authorities: " + user.getAuthorities());
+            System.out.println(" - Username: " + springUser.getUsername());
+            System.out.println(" - Authorities: " + springUser.getAuthorities());
 
-            String token = jwtUtil.generateToken(user);
+            Set<String> projectsAllocated = dbUser.getProjectsAllocated();
+            List<String> userProjects = new ArrayList<>();
+            for(String projectAllocated : projectsAllocated){
+                userProjects.add(projectAllocated);
+            }
+            // Add user projects (example; replace with your logic)
+
+            // Generate token with full user info
+            String token = jwtUtil.generateToken(
+                    dbUser,
+                    springUser.getAuthorities(),
+                    userProjects
+            );
             System.out.println("JWT Token generated successfully.");
-
             System.out.println("=== LOGIN SUCCESS ===");
-            return ResponseEntity.ok(new TokenResponse(token));
+
+            return ResponseEntity.ok(new TokenResponse(token, dbUser.getEmail(), dbUser.getUserId() ,dbUser.getUsername()));
 
         } catch (Exception ex) {
             System.out.println("=== LOGIN FAILED ===");
@@ -76,5 +94,5 @@ public class AuthController {
         }
     }
 
-}
 
+}

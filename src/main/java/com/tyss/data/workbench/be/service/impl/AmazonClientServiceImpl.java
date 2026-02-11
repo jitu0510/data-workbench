@@ -6,19 +6,23 @@ import com.amazonaws.regions.Region;
 import com.amazonaws.regions.Regions;
 import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.AmazonS3Client;
-import com.amazonaws.services.s3.model.GetObjectRequest;
-import com.amazonaws.services.s3.model.ObjectMetadata;
-import com.amazonaws.services.s3.model.PutObjectRequest;
-import com.amazonaws.services.s3.model.S3Object;
+import com.amazonaws.services.s3.model.*;
+import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
+import com.tyss.data.workbench.be.repository.UploadedFileRepository;
 import com.tyss.data.workbench.be.service.AmazonClientService;
 import jakarta.annotation.PostConstruct;
 import org.apache.commons.io.IOUtils;
 import org.apache.poi.ss.usermodel.Workbook;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.UUID;
 
 @Service
@@ -35,6 +39,10 @@ public class AmazonClientServiceImpl implements AmazonClientService {
     private String secretKey;
     @Value("${amazonProperties.region}")
     private String region;
+
+
+    @Autowired
+    private UploadedFileRepository fileRepository;
 
     @PostConstruct
     private void initializeAmazon() {
@@ -93,5 +101,114 @@ public class AmazonClientServiceImpl implements AmazonClientService {
             throw new RuntimeException("Failed to upload file to S3", e);
         }
     }
+
+    public UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName) {
+        try {
+            // Generate S3 Key
+            // Extract extension
+            String originalName = file.getOriginalFilename();
+            String extension = "";
+
+            if (originalName != null && originalName.contains(".")) {
+                extension = originalName.substring(originalName.lastIndexOf("."));
+            }
+
+            // Build S3 path: projectId/files/filename.ext
+            String key =  "data_workbench/project/"+ projectId + "/files/" + folderName + "/" + originalName;
+
+            // Prepare metadata
+            ObjectMetadata metadata = new ObjectMetadata();
+            metadata.setContentLength(file.getSize());
+            metadata.setContentType(file.getContentType());
+
+            // Upload to S3
+            s3client.putObject(
+                    new PutObjectRequest(bucketName, key, file.getInputStream(), metadata)
+                            .withCannedAcl(CannedAccessControlList.Private)
+            );
+
+            // S3 URL
+           // String fileUrl = s3client.getUrl(bucketName, key).toString();
+
+            // Save metadata in MongoDB
+            UploadedFile uploaded = UploadedFile.builder()
+                    .originalFileName(file.getOriginalFilename())
+                    .storedFileName(key)
+                    .contentType(file.getContentType())
+                    .size(file.getSize())
+                    .bucketName(bucketName)
+                    .s3Path(key)
+                    .uploadedBy(userId)    // Replace with logged-in user if needed
+                    .projectId(projectId)
+                    .uploadedAt(Instant.now())
+                    .build();
+            return fileRepository.save(uploaded);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to upload file", e);
+        }
+    }
+
+    public UploadedFile getFileMetadata(String id) {
+        return fileRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("File metadata not found"));
+    }
+
+    /**
+     * Fetch file content from S3
+     */
+    public byte[] getFile(String s3Path) {
+        try (S3Object s3Object = s3client.getObject(bucketName, s3Path);
+             S3ObjectInputStream inputStream = s3Object.getObjectContent()) {
+
+            return inputStream.readAllBytes();
+
+        } catch (Exception ex) {
+            throw new RuntimeException("File not found on S3: " + s3Path, ex);
+        }
+    }
+
+    /**
+     * Delete file from S3 + MongoDB
+     */
+    public void deleteFile(UploadedFile file) {
+
+        // Delete from S3
+        if (s3client.doesObjectExist(bucketName, file.getS3Path())) {
+            s3client.deleteObject(bucketName, file.getS3Path());
+        }
+
+        // Delete metadata from Mongo
+
+    }
+
+    public S3Object getS3Object(String path) {
+        return s3client.getObject(bucketName, path);
+    }
+
+    @Override
+    public String uploadZipToS3(Path zipPath, String projectId, String executionId ,String reportName) {
+
+        String key =  "data_workbench/project/"+ projectId +"/execution/"+ executionId+ "/reports/" + reportName + ".zip";
+
+        ObjectMetadata metadata = new ObjectMetadata();
+        metadata.setContentType("application/zip");
+        metadata.setContentLength(zipPath.toFile().length());
+
+        try (InputStream is = Files.newInputStream(zipPath)) {
+
+            s3client.putObject(
+                    new PutObjectRequest(bucketName, key, is, metadata)
+                            .withCannedAcl(CannedAccessControlList.Private)
+            );
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to upload report ZIP", e);
+        }
+
+        return key;
+    }
+
+
+
 
 }

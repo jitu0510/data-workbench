@@ -1,0 +1,17 @@
+package com.tyss.data.workbench.be.service;
+
+import com.amazonaws.services.s3.model.S3Object;
+import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+public interface FileService {
+
+    UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName);
+    UploadedFile getFileMetadata(String id);
+    S3Object getS3Object(String path);
+    void deleteFile(String id);
+    List<UploadedFile> findByProjectId(String projectId);
+
+}

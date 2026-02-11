@@ -3,8 +3,12 @@ package com.tyss.data.workbench.be.data.model.entities;
 import com.tyss.data.workbench.be.acoe.ComparisonSummary;
 import lombok.Data;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
+import org.springframework.data.mongodb.core.mapping.FieldType;
 
+import java.time.Instant;
 import java.util.Map;
 
 @Data
@@ -22,5 +26,9 @@ public class Result extends BaseEntity{
     private String status;
     private String executionStatus;
     private ComparisonSummary summary;
-    private String ReportPath;
+    private String reportPath;
+    @Indexed
+    private Boolean isScheduled;
+
+    private Instant scheduledAt;
 }
