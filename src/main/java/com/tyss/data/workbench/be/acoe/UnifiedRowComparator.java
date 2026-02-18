@@ -172,8 +172,6 @@ public class UnifiedRowComparator {
                             : BigDecimal.ZERO;
 
                     BigDecimal diff = x.subtract(y).abs();
-                    System.out.println(x.subtract(y));
-                    System.out.println("Difference: "+diff);
                     yield diff.compareTo(tol) <= 0;
                 } catch (Exception e) {
                     yield false;

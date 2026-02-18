@@ -214,7 +214,7 @@ public class JDBCServiceImpl implements JDBCService {
                 tables = metaData.getTables(null, schemaName, "%", new String[]{"TABLE"});
             }
             else if (databaseProductName.contains("snowflake")) {
-               //Change it later
+                //Change it later
                 tables = metaData.getTables(dbName, schemaName, "%", new String[]{"TABLE"});
 
             }else {

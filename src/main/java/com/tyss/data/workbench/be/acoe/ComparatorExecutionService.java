@@ -33,89 +33,101 @@ public class ComparatorExecutionService {
             Project project,
             User user,
             String executionId
-    ) throws Exception {
+    ) {
 
-        long st = System.currentTimeMillis();
-        // ------------------------------------
-        // 1️⃣ Deserialize configs safely
-        // ------------------------------------
-        ObjectMapper mapper = new ObjectMapper()
-                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        try {
+            long st = System.currentTimeMillis();
+            // ------------------------------------
+            // 1️⃣ Deserialize configs safely
+            // ------------------------------------
+            ObjectMapper mapper = new ObjectMapper()
+                    .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-        ComparatorParameters params =
-                mapper.convertValue(
-                        testCase.getParameters(),
-                        ComparatorParameters.class
-                );
+            ComparatorParameters params =
+                    mapper.convertValue(
+                            testCase.getParameters(),
+                            ComparatorParameters.class
+                    );
 
-        DataComparator comparator =
-                mapper.convertValue(
-                        testCase.getDataComparator(),
-                        DataComparator.class
-                );
+            DataComparator comparator =
+                    mapper.convertValue(
+                            testCase.getDataComparator(),
+                            DataComparator.class
+                    );
 
-        // ------------------------------------
-        //  Run comparison (engine handles everything)
-        // ------------------------------------
-        List<RowComparisonResult> comparisonResults =
-                  //  dataComparatorEngineForMapping.run(params, comparator, testCase.getDataComparator().getMappingList());
-                dataComparatorEngine.run(params, comparator);
+            // ------------------------------------
+            //  Run comparison (engine handles everything)
+            // ------------------------------------
+            List<RowComparisonResult> comparisonResults =
+                    //  dataComparatorEngineForMapping.run(params, comparator, testCase.getDataComparator().getMappingList());
+                    dataComparatorEngine.run(params, comparator);
 
-        // ------------------------------------
-        //  Generate Excel report
-        // ------------------------------------
+            // ------------------------------------
+            //  Generate Excel report
+            // ------------------------------------
 
 //         ExcelReportWriter.writeJoinKeyDiffReport(
 //                        comparisonResults
 //                );
 
-       // String reportPath = CsvReportWriterForMapping.writeJoinKeyDiffCsvReport(comparisonResults, testCase.getDataComparator().getMappingList());
-        System.out.println(comparisonResults);
+            // String reportPath = CsvReportWriterForMapping.writeJoinKeyDiffCsvReport(comparisonResults, testCase.getDataComparator().getMappingList());
+            //System.out.println(comparisonResults);
 
-        //String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList());
-        String reportPath = csvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList(),project.getProjectId(),executionId);
+            //String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList());
+            String reportPath = csvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList(), params.getCompareType(), project.getProjectId(), executionId);
 
-       // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
+            // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
 
-        // ------------------------------------
-        // Build Result entity
-        // ------------------------------------
-        Result result = new Result();
-        result.setTestCaseId(testCase.getId());
-        result.setProjectId(project.getProjectId());
-        result.setProjectName(project.getProjectName());
-        result.setExecutionId(executionId);
-        result.setReportPath(reportPath);
-        result.setResultFileName(reportPath);
-        result.setCreateEntity(user.getUsername(), user.getEmail());
-        result.setModifiedEntity(user.getUsername(), user.getEmail());
+            // ------------------------------------
+            // Build Result entity
+            // ------------------------------------
+            Result result = new Result();
+            result.setTestCaseId(testCase.getId());
+            result.setProjectId(project.getProjectId());
+            result.setProjectName(project.getProjectName());
+            result.setExecutionId(executionId);
+            result.setReportPath(reportPath);
+            result.setResultFileName(reportPath);
+            result.setCreateEntity(user.getUsername(), user.getEmail());
+            result.setModifiedEntity(user.getUsername(), user.getEmail());
+            Map map = new LinkedHashMap<String, Object>();
+            map.put("datasetARecordCount", 100);
+            map.put("datasetBRecordCount", 95);
+            map.put("matchingRecordDatasetA", 90);
+            map.put("matchingRecordDatasetB", 90);
+            map.put("missingInTarget", new ArrayList<>());
+            map.put("extraInTarget", new ArrayList<>());
+            map.put("mismatchedData", new ArrayList<>());
 
-        Map map = new LinkedHashMap<String, Object>();
-        map.put("datasetARecordCount", 100);
-        map.put("datasetBRecordCount", 95);
-        map.put("matchingRecordDatasetA", 90);
-        map.put("matchingRecordDatasetB", 90);
-        map.put("missingInTarget", new ArrayList<>());
-        map.put("extraInTarget", new ArrayList<>());
-        map.put("mismatchedData", new ArrayList<>());
+            result.setResults(map);
 
-        result.setResults(map);
+            if (Objects.nonNull(executionId)) {
+                Result dbResult = resultDao.findExecutionResultById(executionId);
+                dbResult.setProjectName(project.getProjectName());
+                dbResult.setReportPath(reportPath);
+                dbResult.setResultFileName(reportPath);
+                dbResult.setExecutionStatus("Completed");
+                dbResult.setStatus("Passed");
+                long et = System.currentTimeMillis();
+                dbResult.setExecutionDuration((et - st));
+                dbResult.setResults(map);
+                resultDao.saveResult(dbResult);
+                System.out.println("Result Saved");
+                return dbResult;
+            }
+            return result;
+        }catch (Exception e){
+            if (Objects.nonNull(executionId)) {
+                Result dbResult = resultDao.findExecutionResultById(executionId);
+                dbResult.setStatus("Failed");
+                dbResult.setExecutionStatus("Failed");
+                dbResult.setError(e.getMessage());
+                resultDao.saveResult(dbResult);
+            }
+            e.printStackTrace();
 
-        if(Objects.nonNull(executionId)) {
-            Result dbResult = resultDao.findExecutionResultById(executionId);
-            dbResult.setProjectName(project.getProjectName());
-            dbResult.setReportPath(reportPath);
-            dbResult.setResultFileName(reportPath);
-            dbResult.setExecutionStatus("Completed");
-            dbResult.setStatus("Passed");
-            long et = System.currentTimeMillis();
-            dbResult.setExecutionDuration((et - st));
-            dbResult.setResults(map);
-            resultDao.saveResult(dbResult);
-            System.out.println("Result Saved");
-            return dbResult;
+            return null;
         }
-        return result;
 
     }
 

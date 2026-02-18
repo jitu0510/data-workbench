@@ -63,6 +63,7 @@ public class ProjectController {
 
     @PostMapping("/test")
     public ResponseEntity<ApiResponse> testConnection(@RequestBody DataConnection dataConnection) {
+        System.out.println("Called");
         return projectService.testConnection(dataConnection);
     }
 

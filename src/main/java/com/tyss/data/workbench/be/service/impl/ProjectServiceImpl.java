@@ -421,6 +421,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     public ResponseEntity<ApiResponse> getSchemas(String email, String projectId, String connectionId) {
         DataConnection dataConnection = getDataConnection(email, projectId, connectionId);
+        jdbcService.connectDatabase(dataConnection);
         if (Objects.nonNull(dataConnection))
             return ResponseUtil.getOkResponse(jdbcService.getAllSchemas(connectionId));
         else

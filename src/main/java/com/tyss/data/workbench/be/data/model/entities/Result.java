@@ -31,4 +31,6 @@ public class Result extends BaseEntity{
     private Boolean isScheduled;
 
     private Instant scheduledAt;
+
+    private String error;
 }

@@ -40,7 +40,8 @@ public class SecurityConfig {
                                 "/api/**",
                                 "/user/api/login",
                                 "/api/file/**",
-                                "/api/result/**"
+                                "/api/result/**",
+                                "user/api/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

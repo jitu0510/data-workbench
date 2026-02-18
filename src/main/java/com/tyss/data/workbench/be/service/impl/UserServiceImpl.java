@@ -42,7 +42,9 @@ public class UserServiceImpl implements UserService {
                         .build();
                 user.setCreateEntity(admin.getUsername(), admin.getEmail());
                 user.setModifiedEntity(admin.getUsername(), admin.getEmail());
-                return ResponseUtil.getCreatedResponse(userDao.signUp(user));
+                User savedUser = userDao.signUp(user);
+                savedUser.setPassword("<Encrypted>");
+                return ResponseUtil.getCreatedResponse(savedUser);
             }
             return ResponseUtil.getBadRequestResponse("You're not an authorized person to create an user");
         }

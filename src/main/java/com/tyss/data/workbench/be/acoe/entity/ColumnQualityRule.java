@@ -25,3 +25,4 @@ public class ColumnQualityRule {
     private Double maxValue;
 }
 
+

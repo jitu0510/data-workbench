@@ -1,4 +1,8 @@
 spring:
+    servlet:
+        multipart:
+            max-file-size: 200MB
+            max-request-size: 200MB
     application:
         name: data-workbench-be
     boot:
@@ -41,6 +45,10 @@ amazonProperties:
     secretKey: yHD+HKlUBMYu1HKr+AStpqeTzmpl96uiYymwr9O1
     bucketName: fireflink-demo
     region: ap-south-1
+
+
+
+
 
 
 

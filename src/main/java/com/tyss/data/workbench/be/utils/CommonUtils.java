@@ -11,6 +11,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -53,6 +55,19 @@ public class CommonUtils {
 
     public static Path createTempDir(String prefix) throws IOException {
         return Files.createTempDirectory(prefix);
+    }
+
+    public static boolean isPatternValid(String regex) {
+        if (regex == null || regex.isEmpty()) {
+            return false;
+        }
+
+        try {
+            Pattern.compile(regex);
+            return true; // Regex is valid
+        } catch (PatternSyntaxException e) {
+            return false; // Regex is invalid
+        }
     }
 
 

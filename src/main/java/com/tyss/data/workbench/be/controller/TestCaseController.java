@@ -6,6 +6,8 @@ import com.tyss.data.workbench.be.data.model.dto.ApiResponse;
 import com.tyss.data.workbench.be.data.model.dto.TestCaseDto;
 import com.tyss.data.workbench.be.service.HomeService;
 import com.tyss.data.workbench.be.service.TestCaseService;
+import com.tyss.data.workbench.be.utils.MappingFileUtil;
+import com.tyss.data.workbench.be.utils.MappingValidationUtil;
 import com.tyss.data.workbench.be.utils.ResponseUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +56,12 @@ public class TestCaseController {
         }
     }
 
+    @PostMapping("/mapping-file/save/{projectId}/{fileId}")
+    public ResponseEntity saveMappingTestCase(@RequestBody Map<String, Object> testCaseDtoMap, @PathVariable String projectId, @PathVariable String fileId) throws Exception {
+
+        return testCaseService.saveMappingTestCase(testCaseDtoMap, projectId, fileId);
+    }
+
     @PostMapping("/executeTestCase")
     public ResponseEntity<ApiResponse> execute(@RequestParam String testCaseId, @RequestParam String userId) {
        return testCaseService.executeAsynchronously(testCaseId, userId);
@@ -62,6 +70,11 @@ public class TestCaseController {
     @PostMapping("/executeAsync")
     public ResponseEntity<ApiResponse> executeAsync(@RequestParam String testCaseId, @RequestParam String userId) {
         return testCaseService.executeAsync(testCaseId, userId);
+    }
+
+    @PostMapping("/schedule-execution")
+    public ResponseEntity<ApiResponse> scheduleExecution(@RequestParam String testCaseId, @RequestParam String userId, @RequestParam String scheduledAt) {
+        return testCaseService.scheduleExecution(testCaseId, userId, scheduledAt);
     }
 
     @GetMapping

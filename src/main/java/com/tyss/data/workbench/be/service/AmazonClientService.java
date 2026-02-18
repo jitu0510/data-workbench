@@ -7,6 +7,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 public interface AmazonClientService {
     String uploadWorkbookToS3(Workbook workbook) throws IOException;
@@ -15,7 +16,7 @@ public interface AmazonClientService {
 
     String uploadFileFromLocalPath(String localFilePath);
 
-    UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName);
+    UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName, String fileName, List<String> headers);
 
     UploadedFile getFileMetadata(String id);
 

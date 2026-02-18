@@ -4,8 +4,10 @@ package com.tyss.data.workbench.be.controller;
 import com.amazonaws.services.s3.model.S3Object;
 import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
 import com.tyss.data.workbench.be.acoe.security.JwtUtil;
+import com.tyss.data.workbench.be.data.model.entities.Result;
 import com.tyss.data.workbench.be.repository.UploadedFileRepository;
 import com.tyss.data.workbench.be.service.AmazonClientService;
+import com.tyss.data.workbench.be.service.ExecutionResultService;
 import com.tyss.data.workbench.be.service.FileService;
 import com.tyss.data.workbench.be.service.impl.FileServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Objects;
 
 @RestController
 @RequiredArgsConstructor
@@ -33,6 +36,9 @@ public class FileController {
 
     @Autowired
     private UploadedFileRepository fileRepository;
+
+    @Autowired
+    private ExecutionResultService executionResultService;
 
     @Autowired
     private FileService fileService;
@@ -64,6 +70,28 @@ public class FileController {
                 .body(resource);
     }
 
+    @GetMapping("/download/report/{executionId}")
+    public ResponseEntity<Resource> downloadReport(@PathVariable String executionId) {
+
+        Result result = executionResultService.getExecutionResult(executionId);
+        if(Objects.isNull(result.getReportPath()) || result.getReportPath().isEmpty()){
+            throw new RuntimeException("Report Not Found");
+        }
+
+        S3Object s3Object = fileService.getS3Object(result.getReportPath());
+        InputStreamResource resource = new InputStreamResource(s3Object.getObjectContent());
+
+        String key = result.getReportPath();
+        String fileName = key.substring(key.lastIndexOf("/") + 1);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + fileName + "\"")
+                .contentLength(s3Object.getObjectMetadata().getContentLength())
+                .body(resource);
+    }
+
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<String> deleteFile(@PathVariable String id) {
@@ -81,5 +109,18 @@ public class FileController {
 
         return ResponseEntity.ok(fileService.findByProjectId(projectId));
     }
+
+    @GetMapping("/project/{projectId}/{folderName}")
+    public ResponseEntity getFilesByProjectAndFolderName(@PathVariable String projectId, @PathVariable String folderName){
+        return ResponseEntity.ok(fileService.getFilesByProjectAndFolderName(projectId, folderName));
+    }
+
+    @GetMapping("/project/check-filename-availability")
+    public ResponseEntity findFileNameAvailability(@RequestParam String projectId, @RequestParam String fileName){
+        return fileService.findFileNameAvailability(projectId, fileName);
+    }
+
+
+
 
 }

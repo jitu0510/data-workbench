@@ -1,6 +1,7 @@
 package com.tyss.data.workbench.be.acoe;
 
 import com.tyss.data.workbench.be.acoe.entity.*;
+import com.tyss.data.workbench.be.data.model.enums.CompareType;
 import com.tyss.data.workbench.be.service.AmazonClientService;
 import com.tyss.data.workbench.be.utils.CommonUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,12 +68,13 @@ public class CsvReportWriter {
     public String writeJoinKeyDiffCsvReport(
             List<RowComparisonResult> results,
             List<ColumnMapping> mappings,
+            List<String> compareType,
             String projectId,
             String executionId
     ) throws Exception {
 
         // 1. Create temp folder
-        Path tempDir = CommonUtils.createTempDir("temp_execution_results");
+        Path tempDir = CommonUtils.createTempDir("temp_execution_results"+UUID.randomUUID().toString());
         String folderName = "execution_result_" + System.currentTimeMillis();
         Path reportDir = tempDir.resolve(folderName);
         Files.createDirectories(reportDir);
@@ -87,10 +89,19 @@ public class CsvReportWriter {
 
         // 2. Write CSV files inside temp directory
         writeSummary(results, reportDir.toString());
-        writeOnlySource(results, columns, reportDir.toString(), columnMap);
-        writeOnlyTarget(results, columns, reportDir.toString(), columnMap);
+        for(String type : compareType){
+            if(type.equalsIgnoreCase("Only in A not in B")){
+                writeOnlySource(results, columns, reportDir.toString(), columnMap);
+            }
+            if(type.equalsIgnoreCase("Only in B not in A")){
+                writeOnlyTarget(results, columns, reportDir.toString(), columnMap);
+            }
+            if(type.equalsIgnoreCase("Difference")){
+                writeMismatchedOnly(results, columns, reportDir.toString(), columnMap);
+            }
+        }
         writeComparison(results, columns, reportDir.toString(), columnMap);
-        writeMismatchedOnly(results, columns, reportDir.toString(), columnMap);
+
 
         try {
             // 3. Zip the folder

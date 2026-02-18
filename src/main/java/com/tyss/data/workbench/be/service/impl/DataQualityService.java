@@ -11,6 +11,7 @@ import com.tyss.data.workbench.be.service.AmazonClientService;
 import com.tyss.data.workbench.be.service.CellFormatingService;
 import com.tyss.data.workbench.be.service.DynamicDataSourceService;
 import com.tyss.data.workbench.be.service.JDBCService;
+import com.tyss.data.workbench.be.utils.CommonUtils;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -139,7 +140,9 @@ public class DataQualityService {
         }
 
         // -------------------- TEMP DIRECTORY CREATION --------------------
-        Path tempDir = Files.createTempDirectory("temp_quality_report_");
+       // Path tempDir = Files.createTempDirectory("temp_quality_report_"+UUID.randomUUID().toString());
+        Path tempDir = CommonUtils.createTempDir("temp_quality_report_"+UUID.randomUUID().toString());
+
         Path reportFolder = tempDir.resolve("reports");
         Files.createDirectories(reportFolder);
 

@@ -32,4 +32,13 @@ public class ExecutionResultServiceImpl implements ExecutionResultService {
             return new ResponseEntity("ExecutionId: "+executionId +" is not valid", HttpStatus.BAD_REQUEST);
         }
     }
+
+    @Override
+    public Result getExecutionResult(String executionId) {
+        Optional optionalResult = resultRepository.findById(executionId);
+        if(optionalResult.isPresent()){
+            return (Result) optionalResult.get();
+        }
+        throw new RuntimeException("Invalid Execution Id: "+executionId);
+    }
 }

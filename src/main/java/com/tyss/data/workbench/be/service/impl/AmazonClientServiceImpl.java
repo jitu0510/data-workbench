@@ -8,6 +8,7 @@ import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.AmazonS3Client;
 import com.amazonaws.services.s3.model.*;
 import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
+import com.tyss.data.workbench.be.data.model.enums.FolderType;
 import com.tyss.data.workbench.be.repository.UploadedFileRepository;
 import com.tyss.data.workbench.be.service.AmazonClientService;
 import jakarta.annotation.PostConstruct;
@@ -23,6 +24,7 @@ import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -102,7 +104,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
         }
     }
 
-    public UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName) {
+    public UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName, String fileName, List<String> headers) {
         try {
             // Generate S3 Key
             // Extract extension
@@ -114,7 +116,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
             }
 
             // Build S3 path: projectId/files/filename.ext
-            String key =  "data_workbench/project/"+ projectId + "/files/" + folderName + "/" + originalName;
+            String key =  "data_workbench/project/"+ projectId + "/files/" + folderName + "/" + fileName+"_"+originalName;
 
             // Prepare metadata
             ObjectMetadata metadata = new ObjectMetadata();
@@ -133,15 +135,18 @@ public class AmazonClientServiceImpl implements AmazonClientService {
             // Save metadata in MongoDB
             UploadedFile uploaded = UploadedFile.builder()
                     .originalFileName(file.getOriginalFilename())
-                    .storedFileName(key)
+                    .givenFileName(fileName)
                     .contentType(file.getContentType())
                     .size(file.getSize())
+                    .folderName(folderName)
                     .bucketName(bucketName)
                     .s3Path(key)
                     .uploadedBy(userId)    // Replace with logged-in user if needed
                     .projectId(projectId)
                     .uploadedAt(Instant.now())
                     .build();
+            if(folderName.equalsIgnoreCase(FolderType.DB_FILES.getValue()))
+                uploaded.setFileHeaders(headers);
             return fileRepository.save(uploaded);
 
         } catch (IOException e) {
