@@ -56,8 +56,8 @@ public class TestCaseController {
         }
     }
 
-    @PostMapping("/mapping-file/save/{projectId}/{fileId}")
-    public ResponseEntity saveMappingTestCase(@RequestBody Map<String, Object> testCaseDtoMap, @PathVariable String projectId, @PathVariable String fileId) throws Exception {
+    @PostMapping("/mapping-file/save")
+    public ResponseEntity saveMappingTestCase(@RequestBody Map<String, Object> testCaseDtoMap, @RequestParam String projectId, @RequestParam String fileId) throws Exception {
 
         return testCaseService.saveMappingTestCase(testCaseDtoMap, projectId, fileId);
     }
@@ -73,14 +73,15 @@ public class TestCaseController {
     }
 
     @PostMapping("/schedule-execution")
-    public ResponseEntity<ApiResponse> scheduleExecution(@RequestParam String testCaseId, @RequestParam String userId, @RequestParam String scheduledAt) {
-        return testCaseService.scheduleExecution(testCaseId, userId, scheduledAt);
+    public ResponseEntity<ApiResponse> scheduleExecution(@RequestParam String testCaseId, @RequestParam String userId, @RequestParam String scheduledAt, @RequestParam String timezone) {
+        return testCaseService.scheduleExecution(testCaseId, userId, scheduledAt, timezone);
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse> getAllTestCases(@RequestParam String testCaseType, @RequestParam String projectId) {
         return testCaseService.getAllTestCases(testCaseType, projectId);
     }
+
 
     @GetMapping("/results")
     public ResponseEntity<ApiResponse> getTestCaseResult(@RequestParam String testCaseId) {
@@ -111,4 +112,5 @@ public class TestCaseController {
     public ResponseEntity<InputStreamResource> downloadResultFile(@RequestParam String executionId) throws IOException {
         return testCaseService.downloadResultFile(executionId);
     }
+
 }

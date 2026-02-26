@@ -182,6 +182,8 @@ public class TestCaseServiceImpl implements TestCaseService {
                 testCase.setDescription(testCaseDto.getDescription());
                 testCase.setCreateEntity(user.getUsername(),user.getEmail());
                 testCase.setModifiedEntity(user.getUsername(), user.getEmail());
+//                testCase.setCreatedOn();
+//                testCase.setLastUpdatedOn();
                 testCase = testCaseDao.saveTestCase(testCase);
 
                 if (Objects.nonNull(testCase)) {
@@ -329,18 +331,25 @@ public class TestCaseServiceImpl implements TestCaseService {
                 result.setProjectName(project.getProjectName());
                // String executionId = sequenceUtil.generateSequence();
                 String executionId = UUID.randomUUID().toString();
+                if(testCase.getType().equalsIgnoreCase(Constants.COMPARATOR)){
+                    result.setType(Constants.COMPARATOR);
+                }else if(testCase.getType().equalsIgnoreCase(Constants.QUALITY)){
+                    result.setType(Constants.QUALITY);
+                }else{
+                    throw new RuntimeException("Invalid type: "+testCase.getType());
+                }
 //                result.setExecutionId(executionId);
                 result.setExecutionId(executionId);
                 result.setExecutionStatus("Running");
-                result.setStatus("NA");
+                result.setStatus("Pending");
                 Map map = new LinkedHashMap<String, Object>();
-                map.put("datasetARecordCount", 0);
-                map.put("datasetBRecordCount", 0);
-                map.put("matchingRecordDatasetA", 0);
-                map.put("matchingRecordDatasetB", 0);
-                map.put("missingInTarget", new ArrayList<>());
-                map.put("extraInTarget", new ArrayList<>());
-                map.put("mismatchedData", new ArrayList<>());
+//                map.put("datasetARecordCount", 0);
+//                map.put("datasetBRecordCount", 0);
+//                map.put("matchingRecordDatasetA", 0);
+//                map.put("matchingRecordDatasetB", 0);
+//                map.put("missingInTarget", new ArrayList<>());
+//                map.put("extraInTarget", new ArrayList<>());
+//                map.put("mismatchedData", new ArrayList<>());
                 result.setResults(map);
                 result = resultDao.saveResult(result);
 
@@ -402,7 +411,7 @@ public class TestCaseServiceImpl implements TestCaseService {
 //                result.setExecutionId(sequenceUtil.generateSequence());
                 result.setExecutionId(UUID.randomUUID().toString());
                 result.setExecutionStatus("Running");
-                result.setStatus("NA");
+                result.setStatus("Pending");
                 result = resultDao.saveResult(result);
                 Result finalResult = result;
                 if (testCase.getType().equalsIgnoreCase("comparator") && Objects.nonNull(testCase.getDataComparator())) {
@@ -497,6 +506,7 @@ public class TestCaseServiceImpl implements TestCaseService {
     public ResponseEntity saveMappingTestCase(Map<String, Object> testCaseDtoMap, String projectId, String fileId) {
         try {
             TestCaseDto testCaseDto = objectMapper.convertValue(testCaseDtoMap, TestCaseDto.class);
+            Object compareTypeData = testCaseDto.getParameters().get("compareType");
             Optional optionalFile = fileRepository.findById(fileId);
             String filePath = "";
             if (optionalFile.isPresent()) {
@@ -676,6 +686,8 @@ public class TestCaseServiceImpl implements TestCaseService {
             parameters.put("targetSchema", target_schema);
             parameters.put("sourceTable", source_table);
             parameters.put("targetTable", target_table);
+            parameters.put("compareType", compareTypeData);
+
 
 
 
@@ -747,12 +759,9 @@ public class TestCaseServiceImpl implements TestCaseService {
             dataComparatorCheck.setSourceQuery("Select * from " + source_schema + "." + source_table);
             dataComparatorCheck.setTargetQuery("Select * from " + target_schema + "." + target_table);
             testCaseDto.setDataComparator(dataComparatorCheck);
-
-
             return saveTestCase(testCaseDto);
         }catch (Exception e){
-            e.printStackTrace();
-            return null;
+            throw new RuntimeException(e.getMessage());
         }
     }
 
@@ -809,15 +818,22 @@ public class TestCaseServiceImpl implements TestCaseService {
     public ResponseEntity<ApiResponse> scheduleExecution(
             String testCaseId,
             String userId,
-            String scheduledAt
-    ) {
+            String scheduledAt,
+            String timezone) {
         try {
-
             // Convert String → Instant
             // Parse IST local datetime
+
+            if (!ZoneId.getAvailableZoneIds().contains(timezone)) {
+                return ResponseEntity.badRequest()
+                        .body(new ApiResponse(HttpStatus.BAD_REQUEST, 400,
+                                "Invalid timezone. Use valid IANA zone like Asia/Kolkata, Europe/London, UTC"));
+            }
+            // Convert String + timezone → Instant
             LocalDateTime localDateTime = LocalDateTime.parse(scheduledAt);
-            ZonedDateTime istZoned = localDateTime.atZone(ZoneId.of("Asia/Kolkata"));
-            Instant scheduleTime = istZoned.toInstant();
+            ZoneId zoneId = ZoneId.of(timezone);
+            ZonedDateTime zonedDateTime = localDateTime.atZone(zoneId);
+            Instant scheduleTime = zonedDateTime.toInstant();
 
             if (scheduleTime.isBefore(Instant.now())) {
                 return ResponseEntity.badRequest()
@@ -837,8 +853,9 @@ public class TestCaseServiceImpl implements TestCaseService {
             result.setCreatedByEmail(user.getCreatedByEmail());
             result.setIsScheduled(true);  // or setIsScheduled(true)
             result.setScheduledAt(scheduleTime);
-            result.setExecutionStatus("PENDING");
-            result.setStatus("NA");
+            result.setTimezone(timezone);
+            result.setExecutionStatus("Pending");
+            result.setStatus("Pending");
             result.setProjectName(project.getProjectName());
             result.setProjectId(testCase.getProjectId());
             result.setCreateEntity(user.getUsername(), user.getEmail());

@@ -5,7 +5,6 @@ import com.tyss.data.workbench.be.data.model.dto.TestCaseDto;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ResponseEntity;
 
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -16,8 +15,8 @@ public interface TestCaseService {
     ResponseEntity<ApiResponse> scheduleExecution(
             String testCaseId,
             String userId,
-            String scheduledAt
-    );
+            String scheduledAt,
+            String timezone);
     ResponseEntity<ApiResponse> exectueTestCase(TestCaseDto testCaseDto) throws Exception;
 
     ResponseEntity<InputStreamResource> downloadFile(String fileName) throws IOException;

@@ -1,6 +1,7 @@
 package com.tyss.data.workbench.be.controller;
 
 
+import com.tyss.data.workbench.be.data.model.dto.ApiResponse;
 import com.tyss.data.workbench.be.service.ExecutionResultService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -19,5 +20,10 @@ public class ResultController {
     @GetMapping("/status")
     public ResponseEntity getStatusOfExecution(@RequestParam String executionId, @RequestParam String projectId){
         return executionResultService.getExecutionStatus(executionId);
+    }
+
+    @GetMapping("/all")
+    public ResponseEntity<ApiResponse> getAllExecutions(@RequestParam String projectId){
+        return executionResultService.getAllExecutions(projectId);
     }
 }

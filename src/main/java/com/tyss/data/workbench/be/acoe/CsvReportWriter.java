@@ -26,10 +26,12 @@ public class CsvReportWriter {
     private static final String COL_SIDE = "SIDE";
     private static final String COL_STATUS = "STATUS";
 
+    private boolean isPassed = true;
+
     // ==========================================================
     // PUBLIC ENTRY POINT (Now accepts List<ColumnMapping>)
     // ==========================================================
-    public static String writeJoinKeyDiffCsvReport(
+    public String writeJoinKeyDiffCsvReport(
             List<RowComparisonResult> results,
             List<ColumnMapping> mappings
     ) throws Exception {
@@ -62,7 +64,7 @@ public class CsvReportWriter {
         writeComparison(results, columns, reportDir, columnMap);
         writeMismatchedOnly(results, columns, reportDir, columnMap);
 
-        return reportDir;
+        return reportDir+"~acoe~"+isPassed;
     }
 
     public String writeJoinKeyDiffCsvReport(
@@ -72,6 +74,7 @@ public class CsvReportWriter {
             String projectId,
             String executionId
     ) throws Exception {
+
 
         // 1. Create temp folder
         Path tempDir = CommonUtils.createTempDir("temp_execution_results"+UUID.randomUUID().toString());
@@ -114,7 +117,7 @@ public class CsvReportWriter {
             CommonUtils.deleteDirectory(tempDir);
             Files.deleteIfExists(zipPath);
 
-            return s3Key;
+            return s3Key+"~acoe~"+isPassed;
         } catch (Exception ex) {
             // cleanup temp files even if error occurs
             CommonUtils.deleteDirectory(tempDir);
@@ -189,7 +192,7 @@ public class CsvReportWriter {
     // ==========================================================
     // ONLY IN SOURCE
     // ==========================================================
-    private static void writeOnlySource(
+    private void writeOnlySource(
             List<RowComparisonResult> results,
             List<String> columns,
             String dir,
@@ -201,7 +204,8 @@ public class CsvReportWriter {
 
             for (RowComparisonResult r : results) {
                 if (r.type != RowComparisonResult.Type.ONLY_IN_SOURCE) continue;
-
+                System.out.println("Setting isPassed 207");
+                isPassed = false;
                 writeRow(
                         bw,
                         r.rowKey,
@@ -218,7 +222,7 @@ public class CsvReportWriter {
     // ==========================================================
     // ONLY IN TARGET
     // ==========================================================
-    private static void writeOnlyTarget(
+    private void writeOnlyTarget(
             List<RowComparisonResult> results,
             List<String> columns,
             String dir,
@@ -230,7 +234,8 @@ public class CsvReportWriter {
 
             for (RowComparisonResult r : results) {
                 if (r.type != RowComparisonResult.Type.ONLY_IN_TARGET) continue;
-
+                System.out.println("Setting isPassed 237");
+                isPassed = false;
                 writeRow(
                         bw,
                         r.rowKey,
@@ -278,7 +283,7 @@ public class CsvReportWriter {
     // ==========================================================
     // MISMATCHED ONLY
     // ==========================================================
-    private static void writeMismatchedOnly(
+    private void writeMismatchedOnly(
             List<RowComparisonResult> results,
             List<String> columns,
             String dir,
@@ -296,6 +301,10 @@ public class CsvReportWriter {
                         r.cellDiff != null &&
                                 r.cellDiff.values().stream().anyMatch(Boolean.TRUE::equals);
 
+                if(hasMismatch){
+                    System.out.println("Setting isPassed 297");
+                    isPassed = false;
+                }
                 if (!hasMismatch) continue;
 
                 writeRow(bw, r.rowKey, "SOURCE", "MISMATCHED", columns, r.sourceRow, mapping);

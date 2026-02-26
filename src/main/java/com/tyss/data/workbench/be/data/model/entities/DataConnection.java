@@ -2,6 +2,8 @@ package com.tyss.data.workbench.be.data.model.entities;
 
 import lombok.Data;
 
+import java.util.Map;
+
 @Data
 public class DataConnection extends BaseEntity {
 
@@ -18,5 +20,11 @@ public class DataConnection extends BaseEntity {
     private String password;
     private String sourceType;
     private String url;
+
+    // SSL Configuration
+    private SslConfiguration sslConfiguration;
+
+    // Flexible properties for DB-specific parameters
+    private Map<String, String> additionalProperties;
 
 }

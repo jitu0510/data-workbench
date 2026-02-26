@@ -12,27 +12,52 @@ import java.util.HashMap;
 import java.util.Map;
 @Service
 public class DynamicDataSourceServiceImpl implements DynamicDataSourceService {
-    private final Map<String, DataSource> dataSourceMap = new HashMap<>();
+
+    // Thread-safe
+    private final Map<String, HikariDataSource> dataSourceMap = new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
     public DataSource createDataSource(DataConnection details) {
-        System.out.println("Storing Key: [" + details.getUrl() + "]");
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(details.getUrl());
-        config.setUsername(details.getUsername());
-        config.setPassword(details.getPassword());
-        config.setDriverClassName(details.getDriverClassName());
 
-        HikariDataSource dataSource = new HikariDataSource(config);
-        dataSourceMap.put(details.getUrl(), dataSource);
-        return dataSource;
+        return dataSourceMap.computeIfAbsent(details.getUrl(), url -> {
+
+            System.out.println("Creating NEW datasource for: " + url);
+
+            HikariConfig config = new HikariConfig();
+            config.setJdbcUrl(details.getUrl());
+            config.setUsername(details.getUsername());
+            config.setPassword(details.getPassword());
+            config.setDriverClassName(details.getDriverClassName());
+
+            // ✅ IMPORTANT SETTINGS
+            config.setMaximumPoolSize(5);   // limit pool
+            config.setMinimumIdle(1);
+            config.setIdleTimeout(30000);
+            config.setConnectionTimeout(20000);
+            config.setMaxLifetime(600000);
+
+            return new HikariDataSource(config);
+        });
     }
+
     @Override
     public JdbcTemplate getJdbcTemplate(String url) {
-        System.out.println("Requesting Key: [" + url + "]");
-        DataSource dataSource = dataSourceMap.get(url);
+
+        HikariDataSource dataSource = dataSourceMap.get(url);
+
         if (dataSource == null) {
             throw new RuntimeException("Data source not found for URL: " + url);
         }
+
         return new JdbcTemplate(dataSource);
     }
+
+    // Optional: close datasource when deleting connection
+    public void closeDataSource(String url) {
+        HikariDataSource ds = dataSourceMap.remove(url);
+        if (ds != null) {
+            ds.close();
+        }
+    }
 }
+

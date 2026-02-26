@@ -37,13 +37,20 @@ public class RelationshipFinder {
         return buildRelationships(filtered);
     }
 
-    private Set<String> visited = new HashSet<>();
 
     public RelationshipNode getHierarchy(String rootTable,
                                          String schema,
                                          DataConnection conn) {
 
-        // Avoid infinite loops due to cyclic FKs
+        Set<String> visited = new HashSet<>();
+        return buildHierarchy(rootTable, schema, conn, visited);
+    }
+
+    private RelationshipNode buildHierarchy(String rootTable,
+                                            String schema,
+                                            DataConnection conn,
+                                            Set<String> visited) {
+
         if (visited.contains(rootTable.toLowerCase())) {
             return RelationshipNode.builder()
                     .table(rootTable)
@@ -54,7 +61,6 @@ public class RelationshipFinder {
 
         visited.add(rootTable.toLowerCase());
 
-        // Direct children with FK info
         List<TableRelationship> children =
                 getChildrenOf(rootTable, schema, conn);
 
@@ -65,9 +71,14 @@ public class RelationshipFinder {
             childNodes.add(
                     RelationshipNode.builder()
                             .table(rel.getChildTable())
-                            .fkColumns(rel.getColumnMappings())  // <-- FK details here!!!
+                            .fkColumns(rel.getColumnMappings())
                             .children(
-                                    getHierarchy(rel.getChildTable(), schema, conn).getChildren()
+                                    buildHierarchy(
+                                            rel.getChildTable(),
+                                            schema,
+                                            conn,
+                                            visited
+                                    ).getChildren()
                             )
                             .build()
             );
@@ -75,10 +86,12 @@ public class RelationshipFinder {
 
         return RelationshipNode.builder()
                 .table(rootTable)
-                .fkColumns(List.of()) // root has no parent
+                .fkColumns(List.of())
                 .children(childNodes)
                 .build();
     }
+
+
 
 
 

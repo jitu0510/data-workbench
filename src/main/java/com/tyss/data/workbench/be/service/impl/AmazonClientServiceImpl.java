@@ -8,6 +8,8 @@ import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.AmazonS3Client;
 import com.amazonaws.services.s3.model.*;
 import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
+import com.tyss.data.workbench.be.dao.UserDao;
+import com.tyss.data.workbench.be.data.model.entities.User;
 import com.tyss.data.workbench.be.data.model.enums.FolderType;
 import com.tyss.data.workbench.be.repository.UploadedFileRepository;
 import com.tyss.data.workbench.be.service.AmazonClientService;
@@ -45,6 +47,9 @@ public class AmazonClientServiceImpl implements AmazonClientService {
 
     @Autowired
     private UploadedFileRepository fileRepository;
+
+    @Autowired
+    private UserDao userDao;
 
     @PostConstruct
     private void initializeAmazon() {
@@ -106,6 +111,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
 
     public UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName, String fileName, List<String> headers) {
         try {
+             User user = userDao.findUserByUserId(userId);
             // Generate S3 Key
             // Extract extension
             String originalName = file.getOriginalFilename();
@@ -116,7 +122,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
             }
 
             // Build S3 path: projectId/files/filename.ext
-            String key =  "data_workbench/project/"+ projectId + "/files/" + folderName + "/" + fileName+"_"+originalName;
+            String key =  "data_workbench/project/"+ projectId + "/files/" + folderName + "/" + fileName;
 
             // Prepare metadata
             ObjectMetadata metadata = new ObjectMetadata();
@@ -141,7 +147,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
                     .folderName(folderName)
                     .bucketName(bucketName)
                     .s3Path(key)
-                    .uploadedBy(userId)    // Replace with logged-in user if needed
+                    .uploadedBy(user.getUsername())    // Replace with logged-in user if needed
                     .projectId(projectId)
                     .uploadedAt(Instant.now())
                     .build();

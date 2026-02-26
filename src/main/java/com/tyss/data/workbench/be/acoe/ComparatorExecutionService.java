@@ -10,6 +10,8 @@ import com.tyss.data.workbench.be.data.model.entities.User;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.*;
 
 @Service
@@ -62,6 +64,8 @@ public class ComparatorExecutionService {
                     //  dataComparatorEngineForMapping.run(params, comparator, testCase.getDataComparator().getMappingList());
                     dataComparatorEngine.run(params, comparator);
 
+            System.out.println("RowComparisonResult: "+comparisonResults);
+
             // ------------------------------------
             //  Generate Excel report
             // ------------------------------------
@@ -74,7 +78,11 @@ public class ComparatorExecutionService {
             //System.out.println(comparisonResults);
 
             //String reportPath = CsvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList());
-            String reportPath = csvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList(), params.getCompareType(), project.getProjectId(), executionId);
+            String returnedValue = csvReportWriter.writeJoinKeyDiffCsvReport(comparisonResults, comparator.getMappingList(), params.getCompareType(), project.getProjectId(), executionId);
+            System.out.println(returnedValue);
+            String reportPath = returnedValue.split("~acoe~")[0];
+            System.out.println(returnedValue);
+            String isPassed = returnedValue.split("~acoe~")[1];
 
             // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
 
@@ -91,10 +99,10 @@ public class ComparatorExecutionService {
             result.setCreateEntity(user.getUsername(), user.getEmail());
             result.setModifiedEntity(user.getUsername(), user.getEmail());
             Map map = new LinkedHashMap<String, Object>();
-            map.put("datasetARecordCount", 100);
-            map.put("datasetBRecordCount", 95);
-            map.put("matchingRecordDatasetA", 90);
-            map.put("matchingRecordDatasetB", 90);
+            map.put("datasetARecordCount", 0);
+            map.put("datasetBRecordCount", 0);
+            map.put("matchingRecordDatasetA", 0);
+            map.put("matchingRecordDatasetB", 0);
             map.put("missingInTarget", new ArrayList<>());
             map.put("extraInTarget", new ArrayList<>());
             map.put("mismatchedData", new ArrayList<>());
@@ -107,7 +115,10 @@ public class ComparatorExecutionService {
                 dbResult.setReportPath(reportPath);
                 dbResult.setResultFileName(reportPath);
                 dbResult.setExecutionStatus("Completed");
-                dbResult.setStatus("Passed");
+                if(isPassed.equals("true"))
+                    dbResult.setStatus("Passed");
+                else
+                    dbResult.setStatus("Failed");
                 long et = System.currentTimeMillis();
                 dbResult.setExecutionDuration((et - st));
                 dbResult.setResults(map);
@@ -119,9 +130,15 @@ public class ComparatorExecutionService {
         }catch (Exception e){
             if (Objects.nonNull(executionId)) {
                 Result dbResult = resultDao.findExecutionResultById(executionId);
-                dbResult.setStatus("Failed");
-                dbResult.setExecutionStatus("Failed");
-                dbResult.setError(e.getMessage());
+                dbResult.setStatus("Error");
+                dbResult.setExecutionStatus("Error");
+                //storing Exception Stack Trace
+                StringWriter sw = new StringWriter();
+                PrintWriter pw = new PrintWriter(sw);
+                e.printStackTrace(pw);
+                String fullStackTrace = sw.toString();
+                dbResult.setError(fullStackTrace);
+
                 resultDao.saveResult(dbResult);
             }
             e.printStackTrace();

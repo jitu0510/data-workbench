@@ -21,6 +21,7 @@ public class Result extends BaseEntity{
     private String projectName;
     private String testCaseId;
     private Long executionDuration;
+    private String type;
     private Map<String,Object> results;
     private String resultFileName;
     private String status;
@@ -29,6 +30,8 @@ public class Result extends BaseEntity{
     private String reportPath;
     @Indexed
     private Boolean isScheduled;
+
+    private String timezone;
 
     private Instant scheduledAt;
 

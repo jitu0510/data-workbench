@@ -4,6 +4,7 @@ package com.tyss.data.workbench.be.controller;
 import com.amazonaws.services.s3.model.S3Object;
 import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
 import com.tyss.data.workbench.be.acoe.security.JwtUtil;
+import com.tyss.data.workbench.be.data.model.dto.ApiResponse;
 import com.tyss.data.workbench.be.data.model.entities.Result;
 import com.tyss.data.workbench.be.repository.UploadedFileRepository;
 import com.tyss.data.workbench.be.service.AmazonClientService;
@@ -18,6 +19,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -48,10 +50,10 @@ public class FileController {
 
 
     @PostMapping("/upload")
-    public ResponseEntity<UploadedFile> upload(@RequestParam("file") MultipartFile file,@RequestParam("projectId") String projectId,
-                                               @RequestParam("userId") String userId, @RequestParam("folderName") String folderName) {
+    public ResponseEntity<ApiResponse> upload(@RequestParam("file") MultipartFile file, @RequestParam("projectId") String projectId,
+                                              @RequestParam("userId") String userId, @RequestParam("folderName") String folderName) {
         UploadedFile saved = fileService.uploadAndStore(file, projectId, userId, folderName);
-        return ResponseEntity.ok(saved);
+        return ResponseEntity.ok(new ApiResponse(HttpStatus.OK, 200, saved));
     }
 
     @GetMapping("/download/{id}")
@@ -94,9 +96,9 @@ public class FileController {
 
 
     @DeleteMapping("/delete/{id}")
-    public ResponseEntity<String> deleteFile(@PathVariable String id) {
+    public ResponseEntity<ApiResponse> deleteFile(@PathVariable String id) {
         fileService.deleteFile(id);
-        return ResponseEntity.ok("File deleted successfully");
+        return ResponseEntity.ok(new ApiResponse(HttpStatus.OK, 200,"File deleted successfully"));
     }
 
 

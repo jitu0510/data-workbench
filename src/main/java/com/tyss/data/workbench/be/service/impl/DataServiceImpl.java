@@ -26,6 +26,8 @@ public class DataServiceImpl implements DataService {
     @Override
     public ResponseEntity<ApiResponse> getColumnsBasedOnQuery(Map<String, Object> parameters) {
         try {
+
+            System.out.println("Parameters: "+parameters);
             DataConnection sourceConnection = extractDataConnection(parameters, "sourceConnection");
             DataConnection targetConnection = extractDataConnection(parameters, "targetConnection");
 
@@ -34,6 +36,8 @@ public class DataServiceImpl implements DataService {
 
             String sourceQuery = cleanSQL(rawSourceQuery);
             String targetQuery = cleanSQL(rawTargetQuery);
+
+            System.out.println("DataConnection: "+sourceConnection);
 
             Dataset<Row> sourceData = sparkSession.read().format("jdbc")
                     .option("url", sourceConnection.getUrl())

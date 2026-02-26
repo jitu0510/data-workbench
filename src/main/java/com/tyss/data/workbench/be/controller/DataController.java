@@ -3,8 +3,10 @@ package com.tyss.data.workbench.be.controller;
 import com.tyss.data.workbench.be.data.model.dto.ApiResponse;
 import com.tyss.data.workbench.be.data.model.dto.RegexRequest;
 import com.tyss.data.workbench.be.data.model.dto.RegexResponse;
+import com.tyss.data.workbench.be.data.model.dto.TimezoneDTO;
 import com.tyss.data.workbench.be.service.DataService;
 import com.tyss.data.workbench.be.utils.CommonUtils;
+import com.tyss.data.workbench.be.utils.TimezoneDataUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -35,5 +37,15 @@ public class DataController {
         }
         regexResponse.setMessage("Invalid Pattern: "+regexRequest.getPattern());
         return new ResponseEntity(regexResponse, HttpStatus.BAD_REQUEST);
+    }
+
+    @GetMapping("/timezones")
+    public ResponseEntity<ApiResponse> getAllTimeZones(){
+        ApiResponse apiResponse = new ApiResponse();
+        apiResponse.setResponse(TimezoneDataUtil.getTimezones());
+        apiResponse.setHttpStatus(HttpStatus.OK);
+        apiResponse.setStatusCode(200);
+        return ResponseEntity.ok(apiResponse);
+
     }
 }

@@ -20,6 +20,20 @@ public class HomeController {
         return homeService.getStatistics(startDate, endDate, projectId);
     }
 
+//    @GetMapping("/execution-stats/{startDate}/{endDate}/{projectId}")
+//    public ResponseEntity<ApiResponse> getStats(
+//            @PathVariable(value = "startDate") LocalDate startDate, @PathVariable(value = "endDate") LocalDate endDate, @PathVariable(value = "projectId") String projectId) {
+//
+//        return homeService.getExecutionStatistics(startDate, endDate, projectId);
+//    }
+
+    @GetMapping("/execution-stats/{startDate}/{endDate}/{projectId}")
+    public ResponseEntity<ApiResponse> getStats(
+            @PathVariable(value = "startDate") LocalDate startDate, @PathVariable(value = "endDate") LocalDate endDate, @PathVariable(value = "projectId") String projectId) {
+
+        return homeService.getExecutionSummary(startDate, endDate, projectId);
+    }
+
     @GetMapping("/{projectId}")
     public ResponseEntity<ApiResponse> getRecentActivities(@PathVariable String projectId){
         return homeService.getRecentActivities(projectId);
