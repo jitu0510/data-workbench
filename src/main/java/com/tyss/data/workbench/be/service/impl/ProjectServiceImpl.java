@@ -19,6 +19,8 @@ import org.modelmapper.ModelMapper;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -117,6 +119,8 @@ public class ProjectServiceImpl implements ProjectService {
                         .replace("port", dataConnection.getPort().toString())
                         .replace("dbName", dataConnection.getDatabaseName());
                 dataConnection.setUrl(urlFormat);
+                dataConnection.setAdditionalProperties(updateDataConnectionDto.getAdditionalProperties());
+                dataConnection.setSslConfiguration(updateDataConnectionDto.getSslConfiguration());
 
                 if (jdbcService.testConnection(dataConnection)) {
                     Set<DataConnection> dataConnections = project.getDataConnections();
@@ -135,6 +139,21 @@ public class ProjectServiceImpl implements ProjectService {
             return ResponseUtil.getBadRequestResponse("Connection does not exist");
         }
         return ResponseUtil.getBadRequestResponse("Project is not associated with this user");
+    }
+
+    @Override
+    public ResponseEntity<ApiResponse> getDataConnectionDetails(String projectId, String connectionId) {
+        Project project = projectDao.getProject(projectId);
+        Set<DataConnection> dataConnections = project.getDataConnections();
+        DataConnection foundConnection = null;
+        for(DataConnection dc : dataConnections){
+            if(dc.getConnectionId().equals(connectionId)){
+                foundConnection = dc;
+            }
+        }
+        if(Objects.isNull(foundConnection))
+            throw new RuntimeException("No Connection Found for connectionId: "+connectionId);
+        return new ResponseEntity<>(new ApiResponse(HttpStatus.OK,200, foundConnection), HttpStatus.OK);
     }
 
     @Override

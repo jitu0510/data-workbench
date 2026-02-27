@@ -122,6 +122,11 @@ public class FileController {
         return fileService.findFileNameAvailability(projectId, fileName);
     }
 
+    @GetMapping("/project/file-meta-data")
+    public ResponseEntity<ApiResponse> getFileMetaData(@RequestParam("projectId") String projectId, @RequestParam("fileId") String fileId){
+       return fileService.getFileMetadata(projectId,fileId);
+    }
+
 
 
 

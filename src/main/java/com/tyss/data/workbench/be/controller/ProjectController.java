@@ -150,4 +150,9 @@ public class ProjectController {
         return projectService.updateDataConnection(userEmail, projectId, connectionId, updateDataConnectionDto);
     }
 
+    @GetMapping("/data-connection")
+    public ResponseEntity<ApiResponse> getDataConnectionDetails(@RequestParam("projectId") String projectId, @RequestParam("connectionId") String connectionId){
+        return projectService.getDataConnectionDetails(projectId, connectionId);
+    }
+
 }

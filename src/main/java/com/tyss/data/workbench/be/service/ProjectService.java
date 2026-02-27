@@ -44,5 +44,7 @@ public interface ProjectService {
     ResponseEntity<ApiResponse> updateProjectDetails(String adminEmail, String projectId, UpdateProjectDto updateProjectDto);
 
     ResponseEntity<ApiResponse> updateDataConnection(String userEmail, String projectId, String connectionId, UpdateDataConnectionDto updateDataConnectionDto);
+
+    ResponseEntity<ApiResponse> getDataConnectionDetails(String projectId, String connectionId);
 }
 

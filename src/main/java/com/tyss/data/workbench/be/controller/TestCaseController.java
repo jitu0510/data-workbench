@@ -49,6 +49,7 @@ public class TestCaseController {
     public ResponseEntity<ApiResponse> saveTestCase(@RequestBody Map<String, Object> testCaseDtoMap) {
         try {
             TestCaseDto testCaseDto = objectMapper.convertValue(testCaseDtoMap, TestCaseDto.class);
+            System.out.println(testCaseDto);
             return testCaseService.saveTestCase(testCaseDto);
         } catch (Exception e) {
             e.printStackTrace();
