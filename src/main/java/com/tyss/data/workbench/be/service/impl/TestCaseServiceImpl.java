@@ -329,8 +329,13 @@ public class TestCaseServiceImpl implements TestCaseService {
                 result.setCreateEntity(user.getUsername(), user.getEmail());
                 result.setModifiedEntity(user.getUsername(), user.getEmail());
                 result.setProjectName(project.getProjectName());
-               // String executionId = sequenceUtil.generateSequence();
+                String sequence = sequenceUtil.generateSequence();
                 String executionId = UUID.randomUUID().toString();
+                if(testCase.getType().equalsIgnoreCase(Constants.COMPARATOR))
+                    executionId = "EXECC"+sequence;
+                else if(testCase.getType().equalsIgnoreCase(Constants.QUALITY))
+                    executionId = "EXECQ"+sequence;
+                String executionIdFinal = executionId;
                 if(testCase.getType().equalsIgnoreCase(Constants.COMPARATOR)){
                     result.setType(Constants.COMPARATOR);
                 }else if(testCase.getType().equalsIgnoreCase(Constants.QUALITY)){
@@ -341,7 +346,7 @@ public class TestCaseServiceImpl implements TestCaseService {
 //                result.setExecutionId(executionId);
                 result.setExecutionId(executionId);
                 result.setExecutionStatus("Running");
-                result.setStatus("Pending");
+                result.setStatus("Running");
                 Map map = new LinkedHashMap<String, Object>();
 //                map.put("datasetARecordCount", 0);
 //                map.put("datasetBRecordCount", 0);
@@ -357,7 +362,7 @@ public class TestCaseServiceImpl implements TestCaseService {
                      CompletableFuture.runAsync(() -> {
                         try {
                             comparatorExecutionService.executeComparator(
-                                    testCase, project, user, executionId
+                                    testCase, project, user, executionIdFinal
                             );
                         } catch (Exception e) {
                             e.printStackTrace();
@@ -371,7 +376,7 @@ public class TestCaseServiceImpl implements TestCaseService {
                             dataQualityService.checkQualityOfData(
                                     testCase.getParameters(),
                                     testCase.getDataQuality(),
-                                    executionId,
+                                    executionIdFinal,
                                     project,
                                     user
                             );
@@ -411,7 +416,7 @@ public class TestCaseServiceImpl implements TestCaseService {
 //                result.setExecutionId(sequenceUtil.generateSequence());
                 result.setExecutionId(UUID.randomUUID().toString());
                 result.setExecutionStatus("Running");
-                result.setStatus("Pending");
+                result.setStatus("Running");
                 result = resultDao.saveResult(result);
                 Result finalResult = result;
                 if (testCase.getType().equalsIgnoreCase("comparator") && Objects.nonNull(testCase.getDataComparator())) {
@@ -824,6 +829,7 @@ public class TestCaseServiceImpl implements TestCaseService {
             // Convert String → Instant
             // Parse IST local datetime
 
+            System.out.println("ScheduledAt: "+scheduledAt);
             if (!ZoneId.getAvailableZoneIds().contains(timezone)) {
                 return ResponseEntity.badRequest()
                         .body(new ApiResponse(HttpStatus.BAD_REQUEST, 400,
@@ -834,7 +840,10 @@ public class TestCaseServiceImpl implements TestCaseService {
             ZoneId zoneId = ZoneId.of(timezone);
             ZonedDateTime zonedDateTime = localDateTime.atZone(zoneId);
             Instant scheduleTime = zonedDateTime.toInstant();
+            // Convert to local datetime string (no timezone)
+            LocalDateTime scheduledAtLocal = zonedDateTime.toLocalDateTime();
 
+            System.out.println(scheduledAtLocal);
             if (scheduleTime.isBefore(Instant.now())) {
                 return ResponseEntity.badRequest()
                         .body(new ApiResponse(HttpStatus.BAD_REQUEST, 400, "Scheduled time must be in the future"));
@@ -848,11 +857,19 @@ public class TestCaseServiceImpl implements TestCaseService {
             Project project = projectDao.getProject(testCase.getProjectId());
 
             Result result = new Result();
-            result.setExecutionId(UUID.randomUUID().toString());
+            String sequence = sequenceUtil.generateSequence();
+            String executionId = UUID.randomUUID().toString();
+            if(testCase.getType().equalsIgnoreCase(Constants.COMPARATOR))
+                executionId = "EXECC"+sequence;
+            else if(testCase.getType().equalsIgnoreCase(Constants.QUALITY))
+                executionId = "EXECQ"+sequence;
+            String executionIdFinal = executionId;
+            result.setExecutionId(executionIdFinal);
             result.setTestCaseId(testCaseId);
             result.setCreatedByEmail(user.getCreatedByEmail());
             result.setIsScheduled(true);  // or setIsScheduled(true)
             result.setScheduledAt(scheduleTime);
+            result.setScheduledAtLocal(scheduledAtLocal.toString());
             result.setTimezone(timezone);
             result.setExecutionStatus("Pending");
             result.setStatus("Pending");

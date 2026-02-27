@@ -50,9 +50,9 @@ public class FileController {
 
 
     @PostMapping("/upload")
-    public ResponseEntity<ApiResponse> upload(@RequestParam("file") MultipartFile file, @RequestParam("projectId") String projectId,
+    public ResponseEntity<ApiResponse> upload(@RequestParam("file") MultipartFile file, @RequestParam("projectId") String projectId,@RequestParam("fileName") String givenFileName,
                                               @RequestParam("userId") String userId, @RequestParam("folderName") String folderName) {
-        UploadedFile saved = fileService.uploadAndStore(file, projectId, userId, folderName);
+        UploadedFile saved = fileService.uploadAndStore(file, givenFileName ,projectId, userId, folderName);
         return ResponseEntity.ok(new ApiResponse(HttpStatus.OK, 200, saved));
     }
 

@@ -9,6 +9,7 @@ import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.FieldType;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 @Data
@@ -34,6 +35,8 @@ public class Result extends BaseEntity{
     private String timezone;
 
     private Instant scheduledAt;
+
+    private String scheduledAtLocal;
 
     private String error;
 }

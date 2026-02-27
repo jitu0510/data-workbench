@@ -46,7 +46,10 @@ public class FileHeaderExtractor {
                 throw new RuntimeException("CSV file is empty");
             }
 
-            String[] headers = firstLine.split(",");
+            String[] headers = Arrays.stream(firstLine.split(","))
+                    .map(h -> h.trim().replaceAll("^\"|\"$", ""))  // remove leading/trailing quotes
+                    .toArray(String[]::new);
+
             return Arrays.asList(headers);
         }
     }

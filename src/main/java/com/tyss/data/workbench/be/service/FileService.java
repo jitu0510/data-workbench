@@ -9,7 +9,7 @@ import java.util.List;
 
 public interface FileService {
 
-    UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName);
+    UploadedFile uploadAndStore(MultipartFile file, String givenFileName ,String projectId, String userId, String folderName);
     UploadedFile getFileMetadata(String id);
     S3Object getS3Object(String path);
     void deleteFile(String id);

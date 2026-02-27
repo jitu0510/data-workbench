@@ -81,6 +81,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
 
     @Override
     public byte[] downloadWorkbookAsBytesFromS3(String fileName) throws IOException {
+        System.out.println("FileName"+fileName);
         S3Object s3Object = s3client.getObject(new GetObjectRequest(bucketName, fileName));
         try (InputStream inputStream = s3Object.getObjectContent();
              ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
@@ -109,7 +110,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
         }
     }
 
-    public UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName, String fileName, List<String> headers) {
+    public UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName, String givenFileName, List<String> headers) {
         try {
              User user = userDao.findUserByUserId(userId);
             // Generate S3 Key
@@ -122,7 +123,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
             }
 
             // Build S3 path: projectId/files/filename.ext
-            String key =  "data_workbench/project/"+ projectId + "/files/" + folderName + "/" + fileName;
+            String key =  "data_workbench/project/"+ projectId + "/files/" + folderName + "/" + givenFileName;
 
             // Prepare metadata
             ObjectMetadata metadata = new ObjectMetadata();
@@ -141,7 +142,7 @@ public class AmazonClientServiceImpl implements AmazonClientService {
             // Save metadata in MongoDB
             UploadedFile uploaded = UploadedFile.builder()
                     .originalFileName(file.getOriginalFilename())
-                    .givenFileName(fileName)
+                    .givenFileName(givenFileName)
                     .contentType(file.getContentType())
                     .size(file.getSize())
                     .folderName(folderName)

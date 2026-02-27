@@ -57,7 +57,7 @@ public class ProjectServiceImpl implements ProjectService {
             project.setModifiedEntity(admin.getUsername(), admin.getEmail());
             return ResponseUtil.getCreatedResponse(projectDao.createProject(project));
         } else
-            return ResponseUtil.getBadRequestResponse("You're not an authorized person to create an user");
+            return ResponseUtil.getBadRequestResponse("You're not an authorized person to create a project");
     }
 
     @Override

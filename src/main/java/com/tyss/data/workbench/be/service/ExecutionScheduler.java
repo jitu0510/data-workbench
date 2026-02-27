@@ -43,8 +43,9 @@ public class ExecutionScheduler {
     public void triggerScheduledRuns() {
         log.info("Scheduled Task Executer Triggered");
         Instant now = Instant.now();
+        System.out.println("Now: "+now);
         List<Result> due = resultRepository
-                .findByIsScheduledTrueAndScheduledAtBeforeAndExecutionStatus(now, "PENDING");
+                .findByIsScheduledTrueAndScheduledAtBeforeAndExecutionStatus(now, "Pending");
         if(due.isEmpty()){
             log.info("No Scheduled Task Found");
         }

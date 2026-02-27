@@ -13,4 +13,5 @@ public class TokenResponse {
     private String email;
     private String userId;
     private String username;
+    private String role;
 }

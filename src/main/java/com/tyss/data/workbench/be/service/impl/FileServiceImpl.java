@@ -2,7 +2,6 @@ package com.tyss.data.workbench.be.service.impl;
 
 import com.amazonaws.services.s3.model.S3Object;
 import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
-import com.tyss.data.workbench.be.data.model.enums.FolderNames;
 import com.tyss.data.workbench.be.data.model.enums.FolderType;
 import com.tyss.data.workbench.be.repository.UploadedFileRepository;
 import com.tyss.data.workbench.be.service.AmazonClientService;
@@ -14,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.net.http.HttpClient;
 import java.util.List;
 
 @Service
@@ -27,10 +25,10 @@ public class FileServiceImpl implements FileService {
     private UploadedFileRepository fileRepository;
 
     @Override
-    public UploadedFile uploadAndStore(MultipartFile file, String projectId, String userId, String folderName) {
+    public UploadedFile uploadAndStore(MultipartFile file, String givenFileName ,String projectId, String userId, String folderName) {
         List<String> headers = null;
-        if(fileRepository.existsByProjectIdAndGivenFileNameIgnoreCase(projectId,file.getOriginalFilename())){
-            throw new RuntimeException("FileName: " +file.getOriginalFilename() +" Already Present");
+        if(fileRepository.existsByProjectIdAndGivenFileNameIgnoreCase(projectId,givenFileName)){
+            throw new RuntimeException("FileName: " +givenFileName +" Already Present");
         }
         if(folderName.equalsIgnoreCase(FolderType.CERTIFICATES.getValue())){
             folderName = FolderType.CERTIFICATES.getValue();
@@ -48,7 +46,7 @@ public class FileServiceImpl implements FileService {
         else{
             throw new RuntimeException("Invalid Folder Name");
         }
-       return amazonClientService.uploadAndStore(file,projectId,userId, folderName, file.getOriginalFilename(), headers);
+       return amazonClientService.uploadAndStore(file,projectId,userId, folderName, givenFileName, headers);
     }
 
     public UploadedFile getFileMetadata(String id) {
