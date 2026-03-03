@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.apache.ivy.plugins.repository.file.FileRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -47,6 +48,9 @@ public class FileController {
 
     @Autowired
     private JwtUtil jwtUtil;
+
+    @Value("${mappingfileS3Key}")
+    private String mappingFileS3Key;
 
 
     @PostMapping("/upload")
@@ -127,7 +131,18 @@ public class FileController {
        return fileService.getFileMetadata(projectId,fileId);
     }
 
+    @GetMapping("/download/sample-mapping-file")
+    public ResponseEntity<Resource> downloadSampleMappingFile(@RequestParam String projectId) {
 
+        S3Object s3Object = fileService.getS3Object(mappingFileS3Key);
+        InputStreamResource resource = new InputStreamResource(s3Object.getObjectContent());
 
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + "sample_mapping_file.xlsx" + "\"")
+                .contentLength(s3Object.getObjectMetadata().getContentLength())
+                .body(resource);
+    }
 
 }

@@ -47,6 +47,7 @@ public class TestCaseController {
 
     @PostMapping("/save")
     public ResponseEntity<ApiResponse> saveTestCase(@RequestBody Map<String, Object> testCaseDtoMap) {
+        System.out.println("testCaseDtoMap "+testCaseDtoMap);
         try {
             TestCaseDto testCaseDto = objectMapper.convertValue(testCaseDtoMap, TestCaseDto.class);
             System.out.println(testCaseDto);

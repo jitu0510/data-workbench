@@ -20,16 +20,17 @@ public interface CellFormatingService {
 
     void createRelationshipSheet(Sheet sheet, RelationshipNode root);
 
-    public void createStatisticsSheet(
+    void createStatisticsSheet(
             Sheet sheet,
-            Map<String, Map<String, Object>> statisticsResults
+            Map<String, Map<String, Object>> statisticsResults,
+            List<String> requiredColumns
     );
 
     void createDataMismatchSheet(Sheet sheet, Dataset<Row> data, Dataset<Row> sourceData, int columnCount, String targetPrimaryKey);
 
     void createSummarySheet(Sheet summarySheet, String sourceSchema, String targetSchema, String tableSchema, String tableName, boolean b);
 
-    void createMetaDataSheet(Sheet sheet, List<Map<String, Object>> results);
+    void createMetaDataSheet(Sheet sheet, List<Map<String, Object>> results,List<String> requiredColumns);
 
-    void createAggregateResultsSheet(Sheet sheet, Map<String, Map<String, Object>> aggregateResults, Map<String, Boolean> checks);
+    void createAggregateResultsSheet(Sheet sheet, Map<String, Map<String, Object>> aggregateResults, Map<String, Boolean> checks,List<String> requiredColumns );
 }

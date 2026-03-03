@@ -10,7 +10,7 @@ public class FieldRule {
     public final boolean primaryKey;
     public final boolean compareFlag;
 
-    public final String compareMethod;     // EXACT, IGNORE_CASE, NUMERIC_TOLERANCE
+    public final String compareType;     // EXACT, IGNORE_CASE, NUMERIC_TOLERANCE
     public final BigDecimal tolerance;     // Used when compareMethod = NUMERIC_TOLERANCE
     public final String transformation;    // TRIM, UPPER, LOWER
     public final boolean nullEqualsBlank;
@@ -20,7 +20,7 @@ public class FieldRule {
             String targetColumn,
             boolean primaryKey,
             boolean compareFlag,
-            String compareMethod,
+            String compareType,
             BigDecimal tolerance,
             String transformation,
             boolean nullEqualsBlank
@@ -29,7 +29,7 @@ public class FieldRule {
         this.targetColumn = targetColumn;
         this.primaryKey = primaryKey;
         this.compareFlag = compareFlag;
-        this.compareMethod = compareMethod != null ? compareMethod : "EXACT";
+        this.compareType = compareType != null ? compareType : "EXACT";
         this.tolerance = tolerance;
         this.transformation = transformation;
         this.nullEqualsBlank = nullEqualsBlank;

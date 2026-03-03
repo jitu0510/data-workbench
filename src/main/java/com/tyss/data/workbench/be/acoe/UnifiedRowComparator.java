@@ -1,6 +1,6 @@
 package com.tyss.data.workbench.be.acoe;
 
-import com.tyss.data.workbench.be.acoe.entity.enums.CompareMethod;
+import com.tyss.data.workbench.be.acoe.entity.enums.CompareType;
 import com.tyss.data.workbench.be.acoe.entity.enums.Transformation;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -147,10 +147,10 @@ public class UnifiedRowComparator {
         b = applyTransformation(b, mapping.getTransformation());
 
         // 4️⃣ Compare method (default = EXACT)
-        CompareMethod method =
-                mapping.getCompareMethod() != null
-                        ? mapping.getCompareMethod()
-                        : CompareMethod.EXACT;
+        CompareType method =
+                mapping.getCompareType() != null
+                        ? mapping.getCompareType()
+                        : CompareType.EXACT;
 
         return switch (method) {
 

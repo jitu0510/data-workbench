@@ -251,9 +251,9 @@ public class DataComparatorService {
                     String.join(",", sourcePrimaryKeys)); // for logging / naming
 
             if (dataMismatchCount > 0 || dataMissingInTargetCount > 0 || dataExtraInTargetCount > 0) {
-                resultReport.setStatus("Fail");
+                resultReport.setStatus(Constants.FAILED);
             } else {
-                resultReport.setStatus("Pass");
+                resultReport.setStatus(Constants.PASSED);
             }
 
             resultReport.setExecutionDuration(System.currentTimeMillis() - startTime);
@@ -261,7 +261,7 @@ public class DataComparatorService {
 
         } catch (Exception ex) {
             log.error("dataReconcile failed", ex);
-            result.setStatus("Error");
+            result.setStatus(Constants.ERROR);
             result.setExecutionDuration(System.currentTimeMillis() - startTime);
             return result;
         } finally {
@@ -487,9 +487,9 @@ public class DataComparatorService {
         result1.setModifiedEntity(result.getModifiedByName(), result.getModifiedByName());
         result1.setExecutionId(result.getExecutionId());
         if (dataMismatchCount > 0 || dataMissingInTargetCount > 0 || dataExtraInTargetCount > 0)
-            result1.setStatus("Fail");
+            result1.setStatus(Constants.FAILED);
         else
-            result1.setStatus("Pass");
+            result1.setStatus(Constants.FAILED);
 
         long endTime = System.currentTimeMillis();
         result1.setExecutionStatus("Completed");

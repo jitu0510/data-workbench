@@ -30,4 +30,10 @@ public class Constants {
     public static final String COUNT ="count";
     public static final String COMPARATOR ="comparator";
     public static final String QUALITY ="quality";
+    public static final String PASSED ="Passed";
+    public static final String FAILED ="Failed";
+    public static final String RUNNING ="Running";
+    public static final String PENDING ="Pending";
+    public static final String ERROR ="Error";
+
 }

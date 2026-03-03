@@ -52,7 +52,7 @@ public class MappingConfig {
                 String tgtCol = getString(row, colIndex.get("Target_Column"));
                 boolean isPk = "Y".equalsIgnoreCase(getString(row, colIndex.get("Is_Primary_Key")));
                 boolean compare = "Y".equalsIgnoreCase(getString(row, colIndex.get("Compare_Flag")));
-                String compareMethod = getString(row, colIndex.get("Compare_Method"));
+                String compareType = getString(row, colIndex.get("Compare_Method"));
                 String transform = getString(row, colIndex.get("Transformation"));
                 boolean nullBlank = "Y".equalsIgnoreCase(getString(row, colIndex.get("Null_Equals_Blank")));
 
@@ -70,7 +70,7 @@ public class MappingConfig {
                         tgtCol,
                         isPk,
                         compare,
-                        compareMethod,
+                        compareType,
                         tolerance,
                         transform,
                         nullBlank

@@ -14,8 +14,8 @@ spring:
 
     data:
         mongodb:
-            host: localhost
-            port: 27017
+            host: 49.249.28.218
+            port: 8112
             database: data_workbench
             auto-index: true
 
@@ -45,6 +45,9 @@ amazonProperties:
     secretKey: yHD+HKlUBMYu1HKr+AStpqeTzmpl96uiYymwr9O1
     bucketName: fireflink-demo
     region: ap-south-1
+
+
+mappingfileS3Key: data_workbench/sample_mapping_file/Mapping_Updated.xlsx
 
 
 

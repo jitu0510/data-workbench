@@ -25,7 +25,7 @@ public class UserController {
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse> signup(
             @NotNull(message = "Admin email cannot be null") @NotBlank(message = "Admin email cannot be blank") @Email @RequestParam String adminEmail,
-            @Valid @RequestBody SignUpDto signUpDto) {
+            @Valid @RequestBody SignUpDto signUpDto) throws Exception {
         return userService.signUp(adminEmail, signUpDto);
     }
 

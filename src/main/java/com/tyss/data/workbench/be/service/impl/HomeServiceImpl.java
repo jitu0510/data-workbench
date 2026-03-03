@@ -135,8 +135,8 @@ public class HomeServiceImpl implements HomeService {
             Map<String, Long> status = statusMap.getOrDefault(date, new HashMap<>());
 
             Map<String, Long> statusObj = new HashMap<>();
-            statusObj.put("pass", status.getOrDefault("pass", 0L));
-            statusObj.put("fail", status.getOrDefault("fail", 0L));
+            statusObj.put(Constants.PASSED, status.getOrDefault(Constants.PASSED, 0L));
+            statusObj.put(Constants.FAILED, status.getOrDefault(Constants.FAILED, 0L));
 
             row.put("status", statusObj);
 
@@ -156,8 +156,8 @@ public class HomeServiceImpl implements HomeService {
         // Initialize all dates with 0 pass, 0 fail
         for (String d : allDates) {
             Map<String, Long> status = new HashMap<>();
-            status.put("pass", 0L);
-            status.put("fail", 0L);
+            status.put(Constants.PASSED, 0L);
+            status.put(Constants.FAILED, 0L);
             statusMap.put(d, status);
         }
 
@@ -180,10 +180,10 @@ public class HomeServiceImpl implements HomeService {
             // Get pass/fail bucket
             Map<String, Long> bucket = statusMap.get(dateKey);
 
-            if ("Pass".equalsIgnoreCase(r.getStatus())) {
-                bucket.put("pass", bucket.get("pass") + 1);
-            } else if ("Fail".equalsIgnoreCase(r.getStatus())) {
-                bucket.put("fail", bucket.get("fail") + 1);
+            if (Constants.PASSED.equalsIgnoreCase(r.getStatus())) {
+                bucket.put(Constants.PASSED, bucket.get(Constants.PASSED) + 1);
+            } else if (Constants.FAILED.equalsIgnoreCase(r.getStatus())) {
+                bucket.put(Constants.FAILED, bucket.get(Constants.FAILED) + 1);
             }
         }
 
@@ -208,9 +208,9 @@ public class HomeServiceImpl implements HomeService {
                 .as("grp");
 
         GroupOperation group = Aggregation.group("grp")
-                .sum(ConditionalOperators.when(Criteria.where("status").is("Pass")).then(1).otherwise(0))
+                .sum(ConditionalOperators.when(Criteria.where("status").is(Constants.PASSED)).then(1).otherwise(0))
                 .as("pass")
-                .sum(ConditionalOperators.when(Criteria.where("status").is("Fail")).then(1).otherwise(0))
+                .sum(ConditionalOperators.when(Criteria.where("status").is(Constants.FAILED)).then(1).otherwise(0))
                 .as("fail");
 
         Aggregation agg = Aggregation.newAggregation(match, project, group, Aggregation.sort(Sort.by("_id")));
@@ -457,6 +457,7 @@ public class HomeServiceImpl implements HomeService {
 
     private Map<String, Object> buildTypeSummary(List<Result> results, String type) {
 
+        System.out.println(results.size());
         // Filter by type (ignore case)
         List<Result> typeResults = results.stream()
                 .filter(r -> type.equalsIgnoreCase(r.getType()))
@@ -468,9 +469,11 @@ public class HomeServiceImpl implements HomeService {
             String status = r.getStatus();
             if (status == null) continue;
 
+            System.out.println(status);
             status = status.trim();
             statusMap.put(status, statusMap.getOrDefault(status, 0L) + 1);
         }
+        System.out.println("StatusMap: "+statusMap);
 
         Map<String, Object> summary = new HashMap<>();
         summary.put("count", typeResults.size());

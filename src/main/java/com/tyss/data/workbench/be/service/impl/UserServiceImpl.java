@@ -7,10 +7,12 @@ import com.tyss.data.workbench.be.data.model.dto.UpdateUserDto;
 import com.tyss.data.workbench.be.data.model.entities.User;
 import com.tyss.data.workbench.be.service.ProjectService;
 import com.tyss.data.workbench.be.service.UserService;
+import com.tyss.data.workbench.be.utils.AESUtil;
 import com.tyss.data.workbench.be.utils.ResponseUtil;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
@@ -27,15 +29,20 @@ public class UserServiceImpl implements UserService {
     private final ModelMapper modelMapper;
 
     @Override
-    public ResponseEntity<ApiResponse> signUp(String adminEmail, SignUpDto signUpDto){
+    public ResponseEntity<ApiResponse> signUp(String adminEmail, SignUpDto signUpDto) throws Exception {
         User existingUser = userDao.findByEmailCheck(signUpDto.getEmail());
         if(Objects.isNull(existingUser)){
             User admin = userDao.findByEmail(adminEmail);
             if(admin.getRole().equals("ADMIN")){
+                String encryptedPassword = signUpDto.getPassword();
+                String password = AESUtil.decrypt(encryptedPassword);
+                validatePassword(password);
+                BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+
                 User user = User.builder()
                         .userId(UUID.randomUUID().toString())
                         .email(signUpDto.getEmail())
-                        .password(signUpDto.getPassword())
+                        .password(encoder.encode(password))
                         .role(signUpDto.getRole())
                         .phoneNumber(signUpDto.getPhoneNumber())
                         .username(signUpDto.getUsername())
@@ -49,6 +56,16 @@ public class UserServiceImpl implements UserService {
             return ResponseUtil.getBadRequestResponse("You're not an authorized person to create an user");
         }
         return ResponseUtil.getBadRequestResponse("Email ID is already registered with another user");
+    }
+
+    private void validatePassword(String password) {
+        String pattern = "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[@$]).{9,16}$";
+
+        if (password == null || !password.matches(pattern)) {
+            throw new IllegalArgumentException(
+                    "Password must be 9–16 chars long and include uppercase, lowercase, digit, and @ or $"
+            );
+        }
     }
 
     @Override

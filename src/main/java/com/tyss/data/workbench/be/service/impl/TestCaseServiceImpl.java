@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.result.DeleteResult;
 import com.tyss.data.workbench.be.acoe.ComparatorExecutionService;
 import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
-import com.tyss.data.workbench.be.acoe.entity.enums.CompareMethod;
+import com.tyss.data.workbench.be.acoe.entity.enums.CompareType;
 import com.tyss.data.workbench.be.acoe.entity.enums.Transformation;
 import com.tyss.data.workbench.be.dao.ProjectDao;
 import com.tyss.data.workbench.be.dao.ResultDao;
@@ -444,11 +444,18 @@ public class TestCaseServiceImpl implements TestCaseService {
 
     @Override
     public ResponseEntity<ApiResponse> getAllTestCases(String testCaseType, String projectId) {
-        List<TestCase> testCaseList =  mongoTemplate.find(
+
+        List<TestCase> testCaseList = mongoTemplate.find(
                 new Query(Criteria.where("projectId").is(projectId)
                         .andOperator(Criteria.where("type").is(testCaseType))),
                 TestCase.class);
-        return !testCaseList.isEmpty() ? ResponseUtil.getOkResponse(testCaseList) : ResponseUtil.getBadRequestResponse("TestCases not found!");
+
+        if (!testCaseList.isEmpty()) {
+            Collections.reverse(testCaseList);
+            return ResponseUtil.getOkResponse(testCaseList);
+        }
+
+        return ResponseUtil.getBadRequestResponse("TestCases not found!");
     }
 
     @Override
@@ -510,6 +517,10 @@ public class TestCaseServiceImpl implements TestCaseService {
     @Override
     public ResponseEntity saveMappingTestCase(Map<String, Object> testCaseDtoMap, String projectId, String fileId) {
         try {
+
+            System.out.println(testCaseDtoMap);
+            boolean isSourceFile = false;
+            boolean isTargetFile = false;
             TestCaseDto testCaseDto = objectMapper.convertValue(testCaseDtoMap, TestCaseDto.class);
             Object compareTypeData = testCaseDto.getParameters().get("compareType");
             Optional optionalFile = fileRepository.findById(fileId);
@@ -538,159 +549,204 @@ public class TestCaseServiceImpl implements TestCaseService {
             DataConnection sourceDataConnection = getDataConnectionObject(project, source_dataset);
             DataConnection targetDataConnection = getDataConnectionObject(project, target_dataset);
             System.out.println(source_dataset);
-            if (Objects.isNull(sourceDataConnection)) {
+            Map<String, Object> parametersTemp = (Map<String, Object>) testCaseDtoMap.get("parameters");
+
+            Map<String, Object> sourceConn = (Map<String, Object>) parametersTemp.get("sourceConnection");
+            Map<String, Object> targetConn = (Map<String, Object>) parametersTemp.get("targetConnection");
+
+            String sourceType = sourceConn != null ? (String) sourceConn.getOrDefault("sourceType", null) : null;
+            String targetType = targetConn != null ? (String) targetConn.getOrDefault("sourceType", null) : null;
+
+            System.out.println("Source Type = " + sourceType);
+            System.out.println("Target Type = " + targetType);
+
+            //checking if source, target is file
+            if(Objects.nonNull(sourceType) && sourceType.equals("file")){
+                isSourceFile = true;
+            }
+            if(Objects.nonNull(targetType) && targetType.equals("file")){
+                isTargetFile = true;
+            }
+
+            if (Objects.isNull(sourceDataConnection) && !isSourceFile) {
                 throw new RuntimeException("Invalid Source_Dataset: " + source_dataset);
             }
-            if (Objects.isNull(targetDataConnection)) {
+            if (Objects.isNull(targetDataConnection) && !isTargetFile) {
                 throw new RuntimeException("Invalid Target_Dataset: " + target_dataset);
             }
-            System.out.println("ConnectionId: " + sourceDataConnection.getConnectionId());
-            jdbcService.connectDatabase(sourceDataConnection);
-            ResponseEntity<ApiResponse> sourceSchemaResponse = projectService.getSchemas(sourceDataConnection.getCreatedByEmail(), projectId, sourceDataConnection.getConnectionId());
+           // System.out.println("ConnectionId: " + sourceDataConnection.getConnectionId());
+            if(!isSourceFile) {
+                jdbcService.connectDatabase(sourceDataConnection);
+                ResponseEntity<ApiResponse> sourceSchemaResponse = projectService.getSchemas(sourceDataConnection.getCreatedByEmail(), projectId, sourceDataConnection.getConnectionId());
 
-            if (sourceSchemaResponse.getStatusCode().is2xxSuccessful()
-                    && sourceSchemaResponse.hasBody()) {
-                boolean isFound = false;
-                ApiResponse responseBody = sourceSchemaResponse.getBody();
-
-                List<String> schemas = (List<String>) responseBody.getResponse();
-                for (String scm : schemas) {
-                    if (scm.equalsIgnoreCase(source_schema)) {
-                        source_schema = scm;
-                        isFound = true;
-                        break;
-                    }
-                }
-                if (isFound == false)
-                    throw new RuntimeException("Invalid Source_Schema: " + source_schema);
-            }
-            jdbcService.connectDatabase(targetDataConnection);
-            ResponseEntity<ApiResponse> targetSchemaResponse = projectService.getSchemas(targetDataConnection.getCreatedByEmail(), projectId, targetDataConnection.getConnectionId());
-
-            if (targetSchemaResponse.getStatusCode().is2xxSuccessful()
-                    && targetSchemaResponse.hasBody()) {
-
-                boolean isFound = false;
-                ApiResponse responseBody = targetSchemaResponse.getBody();
-
-                List<String> schemas = (List<String>) responseBody.getResponse();
-                System.out.println("AllTargetSchemas: " + schemas);
-                System.out.println("TargetSchema: " + target_schema);
-                System.out.println(sourceDataConnection.getConnectionId());
-                System.out.println(targetDataConnection.getConnectionId());
-
-                for (String scm : schemas) {
-                    if (scm.equalsIgnoreCase(target_schema)) {
-                        target_schema = scm;
-                        isFound = true;
-                        break;
-                    }
-                }
-                if (isFound == false)
-                    throw new RuntimeException("Invalid Target_Schema: " + target_schema);
-            }
-            ResponseEntity<ApiResponse> sourceTablesResponse = projectService.getTables(sourceDataConnection.getCreatedByEmail(), projectId, sourceDataConnection.getConnectionId(), source_schema, sourceDataConnection.getDatabaseName());
-            if (sourceTablesResponse.getStatusCode().is2xxSuccessful()
-                    && sourceTablesResponse.hasBody()) {
-
-                boolean isFound = false;
-                ApiResponse responseBody = sourceTablesResponse.getBody();
-
-                List<String> tables = (List<String>) responseBody.getResponse();
-                for (String tb : tables) {
-
-                    if (tb.equalsIgnoreCase(source_table)) {
-                        source_table = tb;
-                        isFound = true;
-                        break;
-                    }
-                }
-
-                if (isFound == false)
-                    throw new RuntimeException("Invalid Source_Table: " + source_table);
-            }
-
-            ResponseEntity<ApiResponse> targetTablesResponse = projectService.getTables(targetDataConnection.getCreatedByEmail(), projectId, targetDataConnection.getConnectionId(), target_schema, targetDataConnection.getDatabaseName());
-            if (targetTablesResponse.getStatusCode().is2xxSuccessful()
-                    && targetTablesResponse.hasBody()) {
-
-                boolean isFound = false;
-                ApiResponse responseBody = targetTablesResponse.getBody();
-
-                List<String> tables = (List<String>) responseBody.getResponse();
-                for (String tb : tables) {
-
-                    if (tb.equalsIgnoreCase(target_table)) {
-                        target_table = tb;
-                        isFound = true;
-                        break;
-                    }
-                }
-                if (isFound == false)
-                    throw new RuntimeException("Invalid Target_Table: " + target_table);
-            }
-            ResponseEntity<ApiResponse> sourceColumnsResponse = projectService.getColumns(sourceDataConnection.getCreatedByEmail(), projectId, sourceDataConnection.getConnectionId(), source_schema, source_table);
-            if (sourceColumnsResponse.getStatusCode().is2xxSuccessful()
-                    && sourceColumnsResponse.hasBody()) {
-
-
-                ApiResponse responseBody = sourceColumnsResponse.getBody();
-
-                List<Map<String, Object>> columns = (List<Map<String, Object>>) responseBody.getResponse();
-                List<String> fileColumns = getAllSourceColumnNames(mappingData);
-                List<String> dbColumns = getAllColumnNames(columns);
-                String sourceColumnName = "";
-                for (String cl : dbColumns) {
+                if (sourceSchemaResponse.getStatusCode().is2xxSuccessful()
+                        && sourceSchemaResponse.hasBody()) {
                     boolean isFound = false;
-                    for (String cl1 : fileColumns) {
-                        if (cl.equalsIgnoreCase(cl1)) {
+                    ApiResponse responseBody = sourceSchemaResponse.getBody();
+
+                    List<String> schemas = (List<String>) responseBody.getResponse();
+                    for (String scm : schemas) {
+                        if (scm.equalsIgnoreCase(source_schema)) {
+                            source_schema = scm;
                             isFound = true;
                             break;
                         }
-                        sourceColumnName = cl1;
                     }
                     if (isFound == false)
-                        throw new RuntimeException("Invalid Source_Column: " + sourceColumnName);
+                        throw new RuntimeException("Invalid Source_Schema: " + source_schema);
                 }
+                ResponseEntity<ApiResponse> sourceTablesResponse = projectService.getTables(sourceDataConnection.getCreatedByEmail(), projectId, sourceDataConnection.getConnectionId(), source_schema, sourceDataConnection.getDatabaseName());
+                if (sourceTablesResponse.getStatusCode().is2xxSuccessful()
+                        && sourceTablesResponse.hasBody()) {
 
-            }
-
-            ResponseEntity<ApiResponse> targetColumnsResponse = projectService.getColumns(targetDataConnection.getCreatedByEmail(), projectId, targetDataConnection.getConnectionId(), target_schema, target_table);
-            if (targetColumnsResponse.getStatusCode().is2xxSuccessful()
-                    && targetColumnsResponse.hasBody()) {
-
-
-                ApiResponse responseBody = targetColumnsResponse.getBody();
-
-                List<Map<String, Object>> columns = (List<Map<String, Object>>) responseBody.getResponse();
-                List<String> fileColumns = getAllTargetColumnNames(mappingData);
-                List<String> dbColumns = getAllColumnNames(columns);
-                String targetColumnName = "";
-                for (String cl : dbColumns) {
                     boolean isFound = false;
-                    for (String cl1 : fileColumns) {
-                        if (cl.equalsIgnoreCase(cl1)) {
+                    ApiResponse responseBody = sourceTablesResponse.getBody();
+
+                    List<String> tables = (List<String>) responseBody.getResponse();
+                    for (String tb : tables) {
+
+                        if (tb.equalsIgnoreCase(source_table)) {
+                            source_table = tb;
                             isFound = true;
                             break;
                         }
-                        targetColumnName = cl1;
                     }
+
                     if (isFound == false)
-                        throw new RuntimeException("Invalid Target_Column: " + targetColumnName);
+                        throw new RuntimeException("Invalid Source_Table: " + source_table);
                 }
 
+                ResponseEntity<ApiResponse> sourceColumnsResponse = projectService.getColumns(sourceDataConnection.getCreatedByEmail(), projectId, sourceDataConnection.getConnectionId(), source_schema, source_table);
+                if (sourceColumnsResponse.getStatusCode().is2xxSuccessful()
+                        && sourceColumnsResponse.hasBody()) {
+
+
+                    ApiResponse responseBody = sourceColumnsResponse.getBody();
+
+                    List<Map<String, Object>> columns = (List<Map<String, Object>>) responseBody.getResponse();
+                    List<String> fileColumns = getAllSourceColumnNames(mappingData);
+                    List<String> dbColumns = getAllColumnNames(columns);
+                    String sourceColumnName = "";
+                    for (String cl : dbColumns) {
+                        boolean isFound = false;
+                        for (String cl1 : fileColumns) {
+                            if (cl.equalsIgnoreCase(cl1)) {
+                                isFound = true;
+                                break;
+                            }
+                            sourceColumnName = cl1;
+                        }
+                        if (isFound == false)
+                            throw new RuntimeException("Invalid Source_Column: " + sourceColumnName);
+                    }
+
+                }
+
+                //
             }
+            if(!isTargetFile) {
+                jdbcService.connectDatabase(targetDataConnection);
+                ResponseEntity<ApiResponse> targetSchemaResponse = projectService.getSchemas(targetDataConnection.getCreatedByEmail(), projectId, targetDataConnection.getConnectionId());
+
+                if (targetSchemaResponse.getStatusCode().is2xxSuccessful()
+                        && targetSchemaResponse.hasBody()) {
+
+                    boolean isFound = false;
+                    ApiResponse responseBody = targetSchemaResponse.getBody();
+
+                    List<String> schemas = (List<String>) responseBody.getResponse();
+                    System.out.println("AllTargetSchemas: " + schemas);
+                    System.out.println("TargetSchema: " + target_schema);
+                    System.out.println(sourceDataConnection.getConnectionId());
+                    System.out.println(targetDataConnection.getConnectionId());
+
+                    for (String scm : schemas) {
+                        if (scm.equalsIgnoreCase(target_schema)) {
+                            target_schema = scm;
+                            isFound = true;
+                            break;
+                        }
+                    }
+                    if (isFound == false)
+                        throw new RuntimeException("Invalid Target_Schema: " + target_schema);
+                }
+                ResponseEntity<ApiResponse> targetTablesResponse = projectService.getTables(targetDataConnection.getCreatedByEmail(), projectId, targetDataConnection.getConnectionId(), target_schema, targetDataConnection.getDatabaseName());
+                if (targetTablesResponse.getStatusCode().is2xxSuccessful()
+                        && targetTablesResponse.hasBody()) {
+
+                    boolean isFound = false;
+                    ApiResponse responseBody = targetTablesResponse.getBody();
+
+                    List<String> tables = (List<String>) responseBody.getResponse();
+                    for (String tb : tables) {
+
+                        if (tb.equalsIgnoreCase(target_table)) {
+                            target_table = tb;
+                            isFound = true;
+                            break;
+                        }
+                    }
+                    if (isFound == false)
+                        throw new RuntimeException("Invalid Target_Table: " + target_table);
+                }
+
+                ResponseEntity<ApiResponse> targetColumnsResponse = projectService.getColumns(targetDataConnection.getCreatedByEmail(), projectId, targetDataConnection.getConnectionId(), target_schema, target_table);
+                if (targetColumnsResponse.getStatusCode().is2xxSuccessful()
+                        && targetColumnsResponse.hasBody()) {
+
+
+                    ApiResponse responseBody = targetColumnsResponse.getBody();
+
+                    List<Map<String, Object>> columns = (List<Map<String, Object>>) responseBody.getResponse();
+                    List<String> fileColumns = getAllTargetColumnNames(mappingData);
+                    List<String> dbColumns = getAllColumnNames(columns);
+                    String targetColumnName = "";
+                    for (String cl : dbColumns) {
+                        boolean isFound = false;
+                        for (String cl1 : fileColumns) {
+                            if (cl.equalsIgnoreCase(cl1)) {
+                                isFound = true;
+                                break;
+                            }
+                            targetColumnName = cl1;
+                        }
+                        if (isFound == false)
+                            throw new RuntimeException("Invalid Target_Column: " + targetColumnName);
+                    }
+
+                }
+
+                //
+            }
+
+
+
+
+
+
             Map<String, Object> parameters = new HashMap<>();
-            parameters.put("sourceConnection", sourceDataConnection);
-            parameters.put("targetConnection", targetDataConnection);
-            parameters.put("sourceDataSet", source_dataset);
-            parameters.put("targetDataSet", target_dataset);
-            parameters.put("sourceTable", source_table);
-            parameters.put("targetTable", target_table);
-            parameters.put("sourceSchema", source_schema);
-            parameters.put("targetSchema", target_schema);
-            parameters.put("sourceTable", source_table);
-            parameters.put("targetTable", target_table);
+
+            if(!isSourceFile) {
+                parameters.put("sourceConnection", sourceDataConnection);
+                parameters.put("sourceDataSet", source_dataset);
+                parameters.put("sourceTable", source_table);
+                parameters.put("sourceSchema", source_schema);
+                parameters.put("sourceTable", source_table);
+            }else{
+                parameters.put("sourceConnection",sourceConn);
+            }
+
+            if(!isTargetFile) {
+                parameters.put("targetConnection", targetDataConnection);
+                parameters.put("targetDataSet", target_dataset);
+                parameters.put("targetTable", target_table);
+                parameters.put("targetSchema", target_schema);
+                parameters.put("targetTable", target_table);
+            }else {
+                parameters.put("targetConnection",targetConn);
+            }
+
+
             parameters.put("compareType", compareTypeData);
 
 
@@ -719,16 +775,16 @@ public class TestCaseServiceImpl implements TestCaseService {
 
                 columnMapping.setSourceColumnName(sourceColumn);
                 columnMapping.setTargetColumnName(targetColumn);
-                CompareMethod compareMethod = parseCompareMethod(compareMethodStr);
-                columnMapping.setCompareMethod(compareMethod);
+                CompareType compareMethod = parseCompareMethod(compareMethodStr);
+                columnMapping.setCompareType(compareMethod);
 
-                if (compareMethod == CompareMethod.NUMERIC_TOLERANCE && tolerance == null) {
+                if (compareMethod == CompareType.NUMERIC_TOLERANCE && tolerance == null) {
                     throw new IllegalArgumentException(
                             "Tolerance is required when Compare_Method is NUMERIC_TOLERANCE"
                     );
                 }
 
-                if (compareMethod != CompareMethod.NUMERIC_TOLERANCE && tolerance != null) {
+                if (compareMethod != CompareType.NUMERIC_TOLERANCE && tolerance != null) {
                     throw new IllegalArgumentException(
                             "Tolerance should only be provided when Compare_Method is NUMERIC_TOLERANCE"
                     );
@@ -766,6 +822,7 @@ public class TestCaseServiceImpl implements TestCaseService {
             testCaseDto.setDataComparator(dataComparatorCheck);
             return saveTestCase(testCaseDto);
         }catch (Exception e){
+            e.printStackTrace();
             throw new RuntimeException(e.getMessage());
         }
     }
@@ -802,13 +859,13 @@ public class TestCaseServiceImpl implements TestCaseService {
         }
     }
 
-    private static CompareMethod parseCompareMethod(String value) {
+    private static CompareType parseCompareMethod(String value) {
 
         if (value == null || value.trim().isEmpty()) {
             return null;   // allow blank (if optional)
         }
 
-        return CompareMethod.fromValue(value);
+        return CompareType.fromValue(value);
     }
     private static Transformation parseTransformation(String value) {
 
@@ -871,6 +928,7 @@ public class TestCaseServiceImpl implements TestCaseService {
             result.setScheduledAt(scheduleTime);
             result.setScheduledAtLocal(scheduledAtLocal.toString());
             result.setTimezone(timezone);
+            result.setType(testCase.getType());
             result.setExecutionStatus("Pending");
             result.setStatus("Pending");
             result.setProjectName(project.getProjectName());

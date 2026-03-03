@@ -245,7 +245,7 @@ public class MappingBasedRowComparator {
         String s = src.toString();
         String t = tgt.toString();
 
-        switch (rule.compareMethod.toUpperCase()) {
+        switch (rule.compareType.toUpperCase()) {
 
             case "IGNORE_CASE":
                 return s.equalsIgnoreCase(t);

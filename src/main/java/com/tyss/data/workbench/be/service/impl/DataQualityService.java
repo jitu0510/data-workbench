@@ -12,6 +12,7 @@ import com.tyss.data.workbench.be.service.CellFormatingService;
 import com.tyss.data.workbench.be.service.DynamicDataSourceService;
 import com.tyss.data.workbench.be.service.JDBCService;
 import com.tyss.data.workbench.be.utils.CommonUtils;
+import com.tyss.data.workbench.be.utils.Constants;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -29,6 +30,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -81,12 +83,33 @@ public class DataQualityService {
 
         String tableSchema = (String) parameters.get("sourceSchema");
         String tableName = (String) parameters.get("sourceTable");
+        Map<String, Boolean> checks = new HashMap<>();
+        checks = new HashMap<>();
+        checks.put("Null Count", true);
+        checks.put("Distinct Count", true);
+        checks.put("Min Value", true);
+        checks.put("Max Value", true);
+        checks.put("Min String Length", true);
+        checks.put("Max String Length", true);
+        dataQuality.setAggregate(checks);
 
         Map<String, Boolean> aggregate = dataQuality.getAggregate();
         List<MetaDataComparisionResult> metaDataComparisionResults = null;
 
         List<Map<String, Object>> sourceTableMetaData =
                 fullMetaDataRetrieverService.getFullTableMetadata(tableSchema, tableName, sourceConnection);
+        System.out.println("Columns: "+sourceTableMetaData);
+        List<String> columns = new ArrayList<>();
+        Map<String, String> colTypeMap = new HashMap<>();
+
+        for(Map<String, Object> metaData: sourceTableMetaData){
+            columns.add((String) metaData.get("column_name"));
+            colTypeMap.put(
+                    metaData.get("column_name").toString().toLowerCase(),
+                    metaData.get("data_type").toString().toLowerCase()
+            );
+        }
+        System.out.println(columns);
 
         List<FactDto> expectedValue = dataQuality.getExpectedValue();
 
@@ -151,7 +174,7 @@ public class DataQualityService {
 
         // -------------------- AGGREGATE RESULT --------------------
         Map<String, Map<String, Object>> dataQualityAggregateResult =
-                dataProfilingEngine.getDataQualityAggregate(tableName, sourceConnection, aggregate, dataQuality.getColumnNames());
+                dataProfilingEngine.getDataQualityAggregate(tableName, sourceConnection, aggregate, columns, colTypeMap);
 
         long endTime = System.currentTimeMillis();
 
@@ -163,11 +186,11 @@ public class DataQualityService {
         result.setExecutionDuration(endTime - startTime);
 
         // Status Decision
-        result.setStatus("Pass");
+        result.setStatus(Constants.PASSED);
         if (metaDataComparisionResults != null) {
             for (MetaDataComparisionResult r : metaDataComparisionResults) {
-                if ("Fail".equalsIgnoreCase(r.getResult())) {
-                    result.setStatus("Fail");
+                if (Constants.FAILED.equalsIgnoreCase(r.getResult())) {
+                    result.setStatus(Constants.FAILED);
                     break;
                 }
             }
@@ -182,17 +205,26 @@ public class DataQualityService {
 
             cellFormatingService.initializeCellStyles(workbook);
 
-            Sheet metaDataSheet = workbook.createSheet("Meta Data");
-            cellFormatingService.createMetaDataSheet(metaDataSheet, sourceTableMetaData);
+            if(Objects.nonNull(dataQuality.getMetaData())) {
+                Sheet metaDataSheet = workbook.createSheet("Meta Data");
+                cellFormatingService.createMetaDataSheet(metaDataSheet, sourceTableMetaData,dataQuality.getMetaData().getColumnNames());
+            }
 
-            Sheet staticsDataSheet = workbook.createSheet("Statics");
-            cellFormatingService.createStatisticsSheet(staticsDataSheet, staticsData);
+            if(Objects.nonNull(dataQuality.getStatics())) {
+                Sheet staticsDataSheet = workbook.createSheet("Statics");
+                cellFormatingService.createStatisticsSheet(staticsDataSheet, staticsData, dataQuality.getStatics().getColumnNames());
+            }
 
-            Sheet relationshipDataSheet = workbook.createSheet("Relationship");
-            cellFormatingService.createRelationshipSheet(relationshipDataSheet, relationship);
+            if(Objects.nonNull(dataQuality.getRelationship()) && dataQuality.getRelationship() ) {
+                Sheet relationshipDataSheet = workbook.createSheet("Relationship");
+                cellFormatingService.createRelationshipSheet(relationshipDataSheet, relationship);
+            }
+            Thread.sleep(60000);
 
-            Sheet aggregateSheet = workbook.createSheet("Data Profiling");
-            cellFormatingService.createAggregateResultsSheet(aggregateSheet, dataQualityAggregateResult, aggregate);
+            if(Objects.nonNull(dataQuality.getDataProfile())) {
+                Sheet aggregateSheet = workbook.createSheet("Data Profiling");
+                cellFormatingService.createAggregateResultsSheet(aggregateSheet, dataQualityAggregateResult, aggregate, dataQuality.getDataProfile().getColumnNames());
+            }
 
             workbook.write(fileOut);
         }
@@ -245,6 +277,7 @@ public class DataQualityService {
             dbResult.setReportPath(s3Key);
             dbResult.setExecutionStatus("Completed");
             dbResult.setStatus(result.getStatus());
+            dbResult.setLastUpdatedOn(CommonUtils.getCurrentTime());
             dbResult.setExecutionDuration(System.currentTimeMillis() - st);
 
             resultDao.saveResult(dbResult);
@@ -280,14 +313,14 @@ public class DataQualityService {
                     (Number) sourceColumnMetadata.get("character_maximum_length") :
                     (sourceColumnMetadata.get("numeric_precision") != null ? (Number) sourceColumnMetadata.get("numeric_precision") : 0);
 
-            String result = "Pass";
+            String result = Constants.PASSED;
             boolean isColumnMismatched = !actualColumnName.equalsIgnoreCase(expectedFact.getExpectedColumnName());
             boolean isDataTypeMismatched = !expectedDataType.equalsIgnoreCase(actualDataType);
             int val = new BigDecimal(expectedSize.toString()).compareTo(new BigDecimal(actualColumnSize.toString()));
             boolean isColumnSizeMismatched =val!=0;  //expectedSize.longValue()!=actualColumnSize.longValue();
 
             if (isColumnMismatched || isDataTypeMismatched || isColumnSizeMismatched) {
-                result = "Fail";
+                result = Constants.FAILED;
             }
 
             comparisonResults.add(new MetaDataComparisionResult(
@@ -496,18 +529,26 @@ public class DataQualityService {
 
         String tableSchema = (String) parameters.get("sourceSchema");
         String tableName = (String) parameters.get("sourceTable");
-        Map<String,Boolean> aggregate = dataQuality.getAggregate();
+        Map<String,Boolean> checks = dataQuality.getAggregate();
+        checks = new HashMap<>();
+        checks.put("Null Count", true);
+        checks.put("Distinct Count", true);
+        checks.put("Min Value", true);
+        checks.put("Max Value", true);
+        checks.put("Min String Length", true);
+        checks.put("Max String Length", true);
         List<MetaDataComparisionResult> metaDataComparisionResults = null;
         Map<String, Object> dataQualityAggregateResult = null;
 
         List<Map<String, Object>> sourceTableMetaData = dataRetrieverService.getTableMetadata(tableSchema,tableName, sourceConnection);
+        System.out.println("SourceTableMetaData: "+sourceTableMetaData);
         List<FactDto> expectedValue = dataQuality.getExpectedValue();
 
         if (Objects.nonNull(expectedValue) && !expectedValue.isEmpty()) {
             metaDataComparisionResults = compareSourceWithExpectedFacts(sourceTableMetaData, expectedValue);
         }
 
-        dataQualityAggregateResult = this.getDataQualityAggregate(tableSchema+"."+tableName, sourceConnection, aggregate, dataQuality.getColumnNames());
+        dataQualityAggregateResult = this.getDataQualityAggregate(tableSchema+"."+tableName, sourceConnection, checks, dataQuality.getColumnNames());
 
 //        Object primaryResult=checkPrimaryKeyConstraints(tableName,sourceConnection,dataQuality.getColumnNames());
         long endTime = System.currentTimeMillis();
@@ -529,7 +570,7 @@ public class DataQualityService {
 
             // Create Meta Data Comparison Sheet
             Sheet metaDataSheet = workbook.createSheet("Meta Data Comparison");
-            cellFormatingService.createMetaDataSheet(metaDataSheet, sourceTableMetaData);
+            cellFormatingService.createMetaDataSheet(metaDataSheet, sourceTableMetaData, dataQuality.getMetaData().getColumnNames());
 
             // Create Aggregate Results Sheet
 //            if (dataQualityAggregateResult != null) {

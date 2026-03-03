@@ -1,7 +1,7 @@
 package com.tyss.data.workbench.be.utils;
 
 
-import com.tyss.data.workbench.be.acoe.entity.enums.CompareMethod;
+import com.tyss.data.workbench.be.acoe.entity.enums.CompareType;
 import com.tyss.data.workbench.be.acoe.entity.enums.Transformation;
 
 import java.math.BigDecimal;
@@ -61,8 +61,8 @@ public class MappingValidationUtil {
 
                 try {
                     // This will validate and convert
-                    CompareMethod method =
-                            CompareMethod.fromValue(compareMethodValue);
+                    CompareType method =
+                            CompareType.fromValue(compareMethodValue);
 
                     // Optional: replace string with normalized enum value
                     row.put("Compare_Method", method.getValue());
@@ -93,9 +93,9 @@ public class MappingValidationUtil {
             // Only validate when Compare_Flag = Y
             if ("Y".equalsIgnoreCase(compareFlag)) {
 
-                CompareMethod method = CompareMethod.fromValue(compareMethodValue);
+                CompareType method = CompareType.fromValue(compareMethodValue);
 
-                if (CompareMethod.NUMERIC_TOLERANCE.equals(method)) {
+                if (CompareType.NUMERIC_TOLERANCE.equals(method)) {
 
                     // 1️⃣ Check if tolerance exists
                     if (toleranceValue == null || toleranceValue.trim().isEmpty()) {

@@ -6,7 +6,7 @@ import com.tyss.data.workbench.be.data.model.dto.UpdateUserDto;
 import org.springframework.http.ResponseEntity;
 
 public interface UserService {
-    ResponseEntity<ApiResponse> signUp(String adminId, SignUpDto signUpDto);
+    ResponseEntity<ApiResponse> signUp(String adminId, SignUpDto signUpDto) throws Exception;
     ResponseEntity<ApiResponse> signIn(String email, String password);
     ResponseEntity<ApiResponse> getAllUsers(String adminEmail);
     ResponseEntity<ApiResponse> deleteUser(String adminEmail, String userEmail);

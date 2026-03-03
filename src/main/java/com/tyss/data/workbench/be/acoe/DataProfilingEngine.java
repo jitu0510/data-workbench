@@ -10,6 +10,7 @@ import org.apache.spark.sql.SparkSession;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,18 +29,19 @@ public class DataProfilingEngine {
             String tableName,
             DataConnection conn,
             Map<String, Boolean> checks,
-            List<String> columns) {
+            List<String> columns,
+            Map<String, String> colTypeMap) {
 
         String dbType = detectDbType(conn);
 
         // Oracle is always slow with Spark → use JDBC profiling
         if (dbType.equals("oracle")) {
-            return profileUsingDatabase(tableName, conn, checks, columns);
+            return profileUsingDatabase(tableName, conn, checks, columns, colTypeMap);
         }
 
         // MySQL/Postgres/SQL Server can also use JDBC (fast)
         if (dbType.equals("mysql") || dbType.equals("postgres") || dbType.equals("sqlserver")) {
-            return profileUsingDatabase(tableName, conn, checks, columns);
+            return profileUsingDatabase(tableName, conn, checks, columns, colTypeMap);
         }
 
         // Fallback for unknown DBs
@@ -70,7 +72,15 @@ public class DataProfilingEngine {
             String tableName,
             DataConnection conn,
             Map<String, Boolean> checks,
-            List<String> columns) {
+            List<String> columns,
+            Map<String, String> colTypeMap) {
+        checks = new HashMap<>();
+        checks.put("Null Count", true);
+        checks.put("Distinct Count", true);
+        checks.put("Min Value", true);
+        checks.put("Max Value", true);
+        checks.put("Min String Length", true);
+        checks.put("Max String Length", true);
 
          dynamicDataSourceService.createDataSource(conn);
         JdbcTemplate jdbc = dynamicDataSourceService.getJdbcTemplate(conn.getUrl());
@@ -79,23 +89,26 @@ public class DataProfilingEngine {
 
         for (String col : columns) {
 
-            if (checks.getOrDefault("Null Count", false))
+            String dataType = colTypeMap.get(col.toLowerCase());
+            String len = lengthExpr(col, dataType, conn.getSourceType()); // mysql/postgres/oracle/sqlserver
+            System.out.println("DataType: "+dataType+ " Column: "+col);
+            if (checks.get("Null Count"))
                 sql.append(", SUM(CASE WHEN ").append(col).append(" IS NULL THEN 1 ELSE 0 END) AS ").append(col).append("_null");
 
-            if (checks.getOrDefault("Distinct Count", false))
+            if (checks.get("Distinct Count"))
                 sql.append(", COUNT(DISTINCT ").append(col).append(") AS ").append(col).append("_distinct");
 
-            if (checks.getOrDefault("Min Value", false))
+            if (checks.get("Min Value"))
                 sql.append(", MIN(").append(col).append(") AS ").append(col).append("_min");
 
-            if (checks.getOrDefault("Max Value", false))
+            if (checks.get("Max Value"))
                 sql.append(", MAX(").append(col).append(") AS ").append(col).append("_max");
 
-            if (checks.getOrDefault("Min String Length", false))
-                sql.append(", MIN(LENGTH(").append(col).append(")) AS ").append(col).append("_minlen");
+            if (checks.get("Min String Length"))
+                sql.append(", MIN(").append(len).append(") AS ").append(col).append("_minlen");
 
-            if (checks.getOrDefault("Max String Length", false))
-                sql.append(", MAX(LENGTH(").append(col).append(")) AS ").append(col).append("_maxlen");
+            if (checks.get("Max String Length"))
+                sql.append(", MAX(").append(len).append(") AS ").append(col).append("_maxlen");
         }
 
         sql.append(" FROM ").append(tableName);
@@ -120,6 +133,32 @@ public class DataProfilingEngine {
         }
 
         return finalResult;
+    }
+
+    private String lengthExpr(String col, String dataType, String dbType) {
+
+        boolean isString =
+                dataType.contains("char") ||
+                        dataType.contains("text") ||
+                        dataType.contains("string");
+
+        if (isString) {
+            return "LENGTH(" + col + ")";
+        }
+
+        // numeric, integer, bigint, decimal, date, timestamp → cast required
+        switch (dbType.toLowerCase()) {
+            case "postgresql":
+                return "LENGTH((" + col + ")::text)";
+            case "mysql":
+                return "LENGTH(CAST(" + col + " AS CHAR))";
+            case "oracle":
+                return "LENGTH(TO_CHAR(" + col + "))";
+            case "sqlserver":
+                return "LEN(CAST(" + col + " AS NVARCHAR(4000)))";
+            default:
+                return "LENGTH(" + col + ")";
+        }
     }
 
 

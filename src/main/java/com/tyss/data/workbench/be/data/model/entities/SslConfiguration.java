@@ -21,12 +21,16 @@ public class SslConfiguration {
 
     // CA / Root certificate (MySQL & PostgreSQL)
     private String trustStoreFileId;  //CA Certificate
+    private String trustStoreFileName;
+
 
     // Client certificate (Mutual SSL)
     private String clientCertificateFileId;
+    private String clientCertificateFileName;
 
     // Client private key (Mutual SSL)
     private String clientPrivateKeyFileId;
+    private String clientPrivateKeyFileName;
 
     // TrustStore password (if JKS)
     private String trustStorePassword;
@@ -37,5 +41,6 @@ public class SslConfiguration {
     // ---- Oracle Wallet ----
 
     private String walletFileId;
+    private String walletFileName;
     private String walletPassword;
 }

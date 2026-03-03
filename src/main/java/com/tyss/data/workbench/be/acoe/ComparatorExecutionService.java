@@ -7,6 +7,7 @@ import com.tyss.data.workbench.be.data.model.entities.Project;
 import com.tyss.data.workbench.be.data.model.entities.Result;
 import com.tyss.data.workbench.be.data.model.entities.TestCase;
 import com.tyss.data.workbench.be.data.model.entities.User;
+import com.tyss.data.workbench.be.utils.Constants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -116,9 +117,9 @@ public class ComparatorExecutionService {
                 dbResult.setResultFileName(reportPath);
                 dbResult.setExecutionStatus("Completed");
                 if(isPassed.equals("true"))
-                    dbResult.setStatus("Passed");
+                    dbResult.setStatus(Constants.PASSED);
                 else
-                    dbResult.setStatus("Failed");
+                    dbResult.setStatus(Constants.FAILED);
                 long et = System.currentTimeMillis();
                 dbResult.setExecutionDuration((et - st));
                 dbResult.setResults(map);
@@ -130,8 +131,8 @@ public class ComparatorExecutionService {
         }catch (Exception e){
             if (Objects.nonNull(executionId)) {
                 Result dbResult = resultDao.findExecutionResultById(executionId);
-                dbResult.setStatus("Error");
-                dbResult.setExecutionStatus("Error");
+                dbResult.setStatus(Constants.ERROR);
+                dbResult.setExecutionStatus(Constants.ERROR);
                 //storing Exception Stack Trace
                 StringWriter sw = new StringWriter();
                 PrintWriter pw = new PrintWriter(sw);

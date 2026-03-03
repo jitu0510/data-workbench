@@ -12,6 +12,7 @@ import org.apache.spark.sql.Dataset;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -34,7 +35,8 @@ public class CellFormatingServiceImpl implements CellFormatingService {
     @Override
     public void createStatisticsSheet(
             Sheet sheet,
-            Map<String, Map<String, Object>> statisticsResults
+            Map<String, Map<String, Object>> statisticsResults,
+            List<String> requiredColumns  // ⬅ NEW: selected columns
     ) {
         trackSheets(sheet);
         int rowIndex = 0;
@@ -50,22 +52,55 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             return;
         }
 
-        // ======================================================
-        // DYNAMIC HEADER CREATION
-        // Collect all possible statistic keys from all columns
-        // ======================================================
+        // ----------------------------------------------
+        // Normalize column names for case-insensitive match
+        // ----------------------------------------------
+        List<String> filterCols = requiredColumns.stream()
+                .map(String::toLowerCase)
+                .collect(Collectors.toList());
+
+        // ----------------------------------------------
+        // FILTER the statistics map to include ONLY required columns
+        // Preserve user order
+        // ----------------------------------------------
+        Map<String, Map<String, Object>> filteredStats = new LinkedHashMap<>();
+
+        for (String col : filterCols) {
+            for (Map.Entry<String, Map<String, Object>> entry : statisticsResults.entrySet()) {
+                if (entry.getKey().equalsIgnoreCase(col)) {
+                    filteredStats.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+
+        // ----------------------------------------------
+        // If no matching stats → return message
+        // ----------------------------------------------
+        if (filteredStats.isEmpty()) {
+            Row header = sheet.createRow(rowIndex);
+            createCell(header, 0, "Message", headerStyle);
+
+            Row row = sheet.createRow(++rowIndex);
+            createCell(row, 0, "No statistics found for selected columns", normalStyle);
+
+            sheet.autoSizeColumn(0);
+            return;
+        }
+
+        // ----------------------------------------------
+        // Collect ALL statistic keys dynamically
+        // ----------------------------------------------
         Set<String> allStatKeys = new LinkedHashSet<>();
 
-        for (Map<String, Object> stat : statisticsResults.values()) {
+        for (Map<String, Object> stat : filteredStats.values()) {
             allStatKeys.addAll(stat.keySet());
         }
 
-        // Sort headers for neatness (optional)
         List<String> statHeaders = new ArrayList<>(allStatKeys);
 
-        // ======================================================
+        // ----------------------------------------------
         // WRITE HEADER ROW
-        // ======================================================
+        // ----------------------------------------------
         Row headerRow = sheet.createRow(rowIndex++);
         int colIndex = 0;
 
@@ -75,17 +110,17 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             createCell(headerRow, colIndex++, header, headerStyle);
         }
 
-        // ======================================================
-        // WRITE DATA ROWS
-        // ======================================================
-        for (Map.Entry<String, Map<String, Object>> entry : statisticsResults.entrySet()) {
+        // ----------------------------------------------
+        // WRITE DATA ROWS — ONLY SELECTED COLUMNS
+        // ----------------------------------------------
+        for (Map.Entry<String, Map<String, Object>> entry : filteredStats.entrySet()) {
 
             String columnName = entry.getKey();
             Map<String, Object> stats = entry.getValue();
 
             Row row = sheet.createRow(rowIndex++);
-
             colIndex = 0;
+
             createCell(row, colIndex++, columnName, normalStyle);
 
             for (String header : statHeaders) {
@@ -94,9 +129,9 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             }
         }
 
-        // ======================================================
+        // ----------------------------------------------
         // AUTO-SIZE COLUMNS
-        // ======================================================
+        // ----------------------------------------------
         for (int i = 0; i <= statHeaders.size(); i++) {
             sheet.autoSizeColumn(i);
         }
@@ -468,7 +503,10 @@ public class CellFormatingServiceImpl implements CellFormatingService {
     }
 
     @Override
-    public void createMetaDataSheet(Sheet sheet, List<Map<String, Object>> results) {
+    public void createMetaDataSheet(
+            Sheet sheet,
+            List<Map<String, Object>> results,
+            List<String> requiredColumns) {
 
         trackSheets(sheet);
         int rowIndex = 0;
@@ -484,9 +522,12 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             return;
         }
 
-        // ---------------------------------------------------
-        // HEADER ROW
-        // ---------------------------------------------------
+        // SELECTED COLUMNS → convert to lowercase for matching
+        Set<String> filterCols = requiredColumns.stream()
+                .map(String::toLowerCase)
+                .collect(Collectors.toSet());
+
+        // HEADER
         Row headerRow = sheet.createRow(rowIndex++);
         createCell(headerRow, 0, "Column Name", headerStyle);
         createCell(headerRow, 1, "Data Type", headerStyle);
@@ -499,41 +540,39 @@ public class CellFormatingServiceImpl implements CellFormatingService {
         createCell(headerRow, 8, "Default Value", headerStyle);
         createCell(headerRow, 9, "Comment", headerStyle);
 
-        // ---------------------------------------------------
-        // DATA ROWS
-        // ---------------------------------------------------
+        // LOOP
         for (Map<String, Object> meta : results) {
 
-            // Normalize keys to lowercase for ALL databases
             Map<String, Object> m = new HashMap<>();
             for (Map.Entry<String, Object> e : meta.entrySet()) {
                 m.put(e.getKey().toLowerCase(), e.getValue());
             }
 
-            Row row = sheet.createRow(rowIndex++);
-
-            // BASIC FIELDS
             String columnName = value(m.get("column_name"));
+
+            // SKIP IF NOT IN THE SELECTED LIST
+            if (!filterCols.contains(columnName.toLowerCase())) {
+                continue;
+            }
+
             String dataType = value(m.get("data_type"));
             String nullable = value(m.get("is_nullable"));
 
-            // SIZE HANDLING (MySQL/Postgres/Oracle)
             String charLength = value(m.get("char_length"));
             if (charLength.isEmpty()) {
-                charLength = value(m.get("character_maximum_length")); // MySQL/Postgres
+                charLength = value(m.get("character_maximum_length"));
             }
 
-            // NUMERIC PRECISION / SCALE
             String precision = value(m.get("numeric_precision"));
             String scale = value(m.get("numeric_scale"));
 
-            // EXTRA METADATA
             String isPrimary = value(m.get("is_primary_key"));
             String isUnique = value(m.get("is_unique"));
             String defaultValue = value(m.get("column_default"));
             String comment = value(m.get("column_comment"));
 
-            // FILL ROW
+            // WRITE ROW
+            Row row = sheet.createRow(rowIndex++);
             createCell(row, 0, columnName, normalStyle);
             createCell(row, 1, dataType, normalStyle);
             createCell(row, 2, nullable, normalStyle);
@@ -546,7 +585,7 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             createCell(row, 9, comment, normalStyle);
         }
 
-        // Auto-size columns
+        // Autosize
         for (int col = 0; col <= 9; col++) {
             sheet.autoSizeColumn(col);
         }
@@ -562,14 +601,16 @@ public class CellFormatingServiceImpl implements CellFormatingService {
     public void createAggregateResultsSheet(
             Sheet sheet,
             Map<String, Map<String, Object>> aggregateResults,
-            Map<String, Boolean> checks) {
+            Map<String, Boolean> checks,
+            List<String> requiredColumns     // ⬅ NEW ARGUMENT
+    ) {
 
         trackSheets(sheet);
         int rowIndex = 0;
 
-        // ------------------------------------------------------------------
-        // FIX 1: Check if profiling returned the "no results" message
-        // ------------------------------------------------------------------
+        // ------------------------------------------------------------
+        // FIX 1: Handle "No results" message
+        // ------------------------------------------------------------
         if (aggregateResults.size() == 1 &&
                 aggregateResults.containsKey("Message")) {
 
@@ -581,9 +622,44 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             return;
         }
 
-        // ------------------------------------------------------------------
+        // ------------------------------------------------------------
+        // Normalize required column list (case-insensitive)
+        // ------------------------------------------------------------
+        List<String> filterCols = requiredColumns.stream()
+                .map(String::toLowerCase)
+                .collect(Collectors.toList());
+
+        // ------------------------------------------------------------
+        // FILTER aggregate results to include ONLY selected columns
+        // preserve order of requiredColumns
+        // ------------------------------------------------------------
+        Map<String, Map<String, Object>> filteredAgg = new LinkedHashMap<>();
+
+        for (String col : filterCols) {
+            for (Map.Entry<String, Map<String, Object>> entry : aggregateResults.entrySet()) {
+                if (entry.getKey().equalsIgnoreCase(col)) {
+                    filteredAgg.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+
+        // ------------------------------------------------------------
+        // If no column is selected OR no match found
+        // ------------------------------------------------------------
+        if (filteredAgg.isEmpty()) {
+            Row header = sheet.createRow(rowIndex);
+            createCell(header, 0, "Message", headerStyle);
+
+            Row row = sheet.createRow(++rowIndex);
+            createCell(row, 0, "No aggregate results for selected columns", normalStyle);
+
+            sheet.autoSizeColumn(0);
+            return;
+        }
+
+        // ------------------------------------------------------------
         // HEADER ROW
-        // ------------------------------------------------------------------
+        // ------------------------------------------------------------
         Row headerRow = sheet.createRow(rowIndex++);
         createCell(headerRow, 0, "Column Name", headerStyle);
 
@@ -594,16 +670,16 @@ public class CellFormatingServiceImpl implements CellFormatingService {
             }
         }
 
-        // ------------------------------------------------------------------
-        // DATA ROWS
-        // ------------------------------------------------------------------
-        for (Map.Entry<String, Map<String, Object>> entry : aggregateResults.entrySet()) {
+        // ------------------------------------------------------------
+        // DATA ROWS – Only selected columns
+        // ------------------------------------------------------------
+        for (Map.Entry<String, Map<String, Object>> entry : filteredAgg.entrySet()) {
 
             String columnName = entry.getKey();
             Map<String, Object> columnAggregates = entry.getValue();
 
             Row row = sheet.createRow(rowIndex++);
-            row.createCell(0).setCellValue(columnName);
+            createCell(row, 0, columnName, normalStyle);
 
             colIndex = 1;
 
@@ -612,31 +688,30 @@ public class CellFormatingServiceImpl implements CellFormatingService {
 
                 Object value = columnAggregates.get(check);
 
-                // Handle missing value
                 if (value == null) {
-                    row.createCell(colIndex++).setCellValue("");
+                    createCell(row, colIndex++, "", normalStyle);
                     continue;
                 }
 
-                // Numbers
                 if (value instanceof Number) {
                     double number = ((Number) value).doubleValue();
 
-                    // Round only decimals
+                    // round decimals
                     if (number % 1 != 0) {
                         number = Math.round(number * 100.0) / 100.0;
                     }
 
-                    row.createCell(colIndex++).setCellValue(number);
+                    createCell(row, colIndex++, String.valueOf(number), normalStyle);
                 }
-                // Strings / Dates / Others
                 else {
-                    row.createCell(colIndex++).setCellValue(String.valueOf(value));
+                    createCell(row, colIndex++, value.toString(), normalStyle);
                 }
             }
         }
 
-        // Auto-size columns based on checks
+        // ------------------------------------------------------------
+        // AUTO-SIZE COLUMNS
+        // ------------------------------------------------------------
         for (int col = 0; col <= checks.size(); col++) {
             sheet.autoSizeColumn(col);
         }

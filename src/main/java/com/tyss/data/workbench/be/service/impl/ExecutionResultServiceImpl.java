@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,18 +25,19 @@ public class ExecutionResultServiceImpl implements ExecutionResultService {
     private ResultRepository resultRepository;
 
     @Override
-    public ResponseEntity getExecutionStatus(String executionId) {
+    public ResponseEntity<ApiResponse> getExecutionStatus(String executionId) {
         Optional optionalResult = resultRepository.findById(executionId);
         if(optionalResult.isPresent()){
             Result result = (Result)optionalResult.get();
             ResultStatus resultStatus = ResultStatus.builder()
                     .status(result.getStatus())
                     .executionStatus(result.getExecutionStatus())
+                    .lastUpdatedOn(result.getLastUpdatedOn())
                     .build();
-            return new ResponseEntity(resultStatus, HttpStatus.OK);
+            return new ResponseEntity(new ApiResponse(HttpStatus.OK, 200, resultStatus), HttpStatus.OK);
 
         }else{
-            return new ResponseEntity("ExecutionId: "+executionId +" is not valid", HttpStatus.BAD_REQUEST);
+            return new ResponseEntity(new ApiResponse(HttpStatus.BAD_REQUEST, 400, "ExecutionId: "+executionId +" is not valid"), HttpStatus.BAD_REQUEST);
         }
     }
 
@@ -52,7 +54,11 @@ public class ExecutionResultServiceImpl implements ExecutionResultService {
     public ResponseEntity<ApiResponse> getAllExecutions(String projectId) {
 
         List<Result> results = resultRepository.findByProjectId(projectId);
+        if (!results.isEmpty()) {
+            Collections.reverse(results);
+            return ResponseUtil.getOkResponse(results);
+        }
 
-        return !results.isEmpty() ? ResponseUtil.getOkResponse(results) : ResponseUtil.getBadRequestResponse("Execution Results not found!");
+        return ResponseUtil.getBadRequestResponse("Execution Results not found!");
     }
 }

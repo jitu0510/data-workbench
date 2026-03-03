@@ -4,6 +4,7 @@ import com.tyss.data.workbench.be.acoe.entity.*;
 import com.tyss.data.workbench.be.data.model.enums.CompareType;
 import com.tyss.data.workbench.be.service.AmazonClientService;
 import com.tyss.data.workbench.be.utils.CommonUtils;
+import com.tyss.data.workbench.be.utils.Constants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -408,7 +409,7 @@ public class CsvReportWriter {
                         escape(String.valueOf(r.getPrimaryKey())) + "," +
                                 escape(r.getColumnName()) + "," +
                                 escape(String.valueOf(r.getValue())) + "," +
-                                (r.isValid() ? "PASS" : "FAIL") + "," +
+                                (r.isValid() ? Constants.PASSED : Constants.FAILED) + "," +
                                 escape(String.join("; ", r.getErrors()))
                 );
                 writer.newLine();

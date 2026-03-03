@@ -18,7 +18,7 @@ public class ResultController {
     private ExecutionResultService executionResultService;
 
     @GetMapping("/status")
-    public ResponseEntity getStatusOfExecution(@RequestParam String executionId, @RequestParam String projectId){
+    public ResponseEntity<ApiResponse> getStatusOfExecution(@RequestParam String executionId, @RequestParam String projectId){
         return executionResultService.getExecutionStatus(executionId);
     }
 
