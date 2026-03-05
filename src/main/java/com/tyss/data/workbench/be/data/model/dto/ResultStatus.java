@@ -14,4 +14,5 @@ public class ResultStatus {
     private String status; //Pass or Fail
     private String executionStatus; //Running, ...
     private String lastUpdatedOn;
+    private Long executionDuration;
 }

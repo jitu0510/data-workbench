@@ -321,15 +321,14 @@ public class ProjectServiceImpl implements ProjectService {
         if (Constants.ADMIN.equals(user.getRole())) {
             Project project = projectDao.getProject(projectId);
             Set<DataConnection> dataConnections = project.getDataConnections();
-            dataConnections.stream().forEach(connection -> {
-                if (connection.getConnectionId().equals(connectionId)) {
-                    dataConnections.remove(connection);
-                }
-            });
+
+            dataConnections.removeIf(connection ->
+                    connection.getConnectionId().equals(connectionId));
+
             project.setDataConnections(dataConnections);
             projectDao.updateProject(project);
-            return ResponseUtil.getOkResponse("Data connection removed from the project " + projectId);
 
+            return ResponseUtil.getOkResponse("Data connection removed from the project " + projectId);
         } else {
             if (Objects.isNull(user.getProjectsAllocated()) || user.getProjectsAllocated().isEmpty()) {
                 return ResponseUtil.getBadRequestResponse("No projects allocated to the user");

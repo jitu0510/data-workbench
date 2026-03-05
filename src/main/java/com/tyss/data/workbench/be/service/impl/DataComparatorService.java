@@ -482,6 +482,7 @@ public class DataComparatorService {
         Result result1 = createAndUploadWorkbook(resultDto, sourcePrimaryKey);
         result1.setTestCaseId(result.getTestCaseId());
         result1.setProjectName(result.getProjectName());
+        result1.setTestCaseName(result.getTestCaseName());
         result1.setProjectId(result.getProjectId());
         result1.setCreateEntity(result.getCreatedByName(), result.getCreatedByEmail());
         result1.setModifiedEntity(result.getModifiedByName(), result.getModifiedByName());

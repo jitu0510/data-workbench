@@ -184,7 +184,6 @@ public class DataQualityService {
         resultMap.put("Aggregate Result", dataQualityAggregateResult);
         result.setResults(resultMap);
         result.setExecutionDuration(endTime - startTime);
-
         // Status Decision
         result.setStatus(Constants.PASSED);
         if (metaDataComparisionResults != null) {
@@ -219,7 +218,7 @@ public class DataQualityService {
                 Sheet relationshipDataSheet = workbook.createSheet("Relationship");
                 cellFormatingService.createRelationshipSheet(relationshipDataSheet, relationship);
             }
-            Thread.sleep(60000);
+            //Thread.sleep(60000);
 
             if(Objects.nonNull(dataQuality.getDataProfile())) {
                 Sheet aggregateSheet = workbook.createSheet("Data Profiling");

@@ -4,6 +4,7 @@ import com.amazonaws.services.s3.model.S3Object;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.result.DeleteResult;
 import com.tyss.data.workbench.be.acoe.ComparatorExecutionService;
+import com.tyss.data.workbench.be.acoe.ConnectionConfig;
 import com.tyss.data.workbench.be.acoe.entity.UploadedFile;
 import com.tyss.data.workbench.be.acoe.entity.enums.CompareType;
 import com.tyss.data.workbench.be.acoe.entity.enums.Transformation;
@@ -116,6 +117,8 @@ public class TestCaseServiceImpl implements TestCaseService {
                     result.setTestCaseId(testCase.getId());
                     result.setProjectName(project.getProjectName());
                     result.setProjectId(projectId);
+                    result.setTestCaseName(testCase.getName());
+                    result.setTestCaseName(testCase.getName());
                     result.setCreateEntity(user.getUsername(), user.getEmail());
                     result.setModifiedEntity(user.getUsername(), user.getEmail());
                   //  result.setExecutionId(sequenceUtil.generateSequence());
@@ -174,6 +177,30 @@ public class TestCaseServiceImpl implements TestCaseService {
                 testCase.setId(UUID.randomUUID().toString());
                 testCase.setDataComparator(testCaseDto.getDataComparator());
                 testCase.setType(testCaseDto.getType());
+                if (testCaseDto.getType().equals(Constants.QUALITY)) {
+
+                    Map<String, Object> params = testCaseDto.getParameters();
+
+                    // sourceConnection is already a LinkedHashMap
+                    Map<String, Object> sourceConnMap = (Map<String, Object>) params.get("sourceConnection");
+
+                    String dbType = (String) sourceConnMap.get("sourceType");
+                    if(dbType.equals("mysql")) {
+                        String url = (String) sourceConnMap.get("url");
+                        String schema = (String) params.get("sourceSchema");
+
+
+                        int lastSlash = url.lastIndexOf('/');
+                        String updatedUrl = url.substring(0, lastSlash + 1) + schema;
+
+                        // update directly on the map
+                        sourceConnMap.put("url", updatedUrl);
+                        sourceConnMap.put("databaseName", schema);
+                        System.out.println("Updated Url: "+updatedUrl);
+                        // store back (optional because map is mutated)
+                        params.put("sourceConnection", sourceConnMap);
+                    }
+                }
                 testCase.setParameters(testCaseDto.getParameters());
                 testCase.setDataQuality(testCaseDto.getDataQuality());
                 testCase.setUserId(userId);
@@ -366,6 +393,18 @@ public class TestCaseServiceImpl implements TestCaseService {
                             );
                         } catch (Exception e) {
                             e.printStackTrace();
+                            if (Objects.nonNull(executionIdFinal)) {
+                                Result dbResult = resultDao.findExecutionResultById(executionIdFinal);
+                                dbResult.setStatus(Constants.ERROR);
+                                dbResult.setExecutionStatus(Constants.ERROR);
+                                //storing Exception Stack Trace
+                                StringWriter sw = new StringWriter();
+                                PrintWriter pw = new PrintWriter(sw);
+                                e.printStackTrace(pw);
+                                String fullStackTrace = sw.toString();
+                                dbResult.setError(fullStackTrace);
+                                resultDao.saveResult(dbResult);
+                            }
 
                         }
                     });
@@ -382,6 +421,19 @@ public class TestCaseServiceImpl implements TestCaseService {
                             );
                         } catch (Exception e) {
                             e.printStackTrace();
+                            if (Objects.nonNull(executionIdFinal)) {
+                                Result dbResult = resultDao.findExecutionResultById(executionIdFinal);
+                                dbResult.setStatus(Constants.ERROR);
+                                dbResult.setExecutionStatus(Constants.ERROR);
+                                //storing Exception Stack Trace
+                                StringWriter sw = new StringWriter();
+                                PrintWriter pw = new PrintWriter(sw);
+                                e.printStackTrace(pw);
+                                String fullStackTrace = sw.toString();
+                                dbResult.setError(fullStackTrace);
+                                resultDao.saveResult(dbResult);
+                            }
+
                         }
                     });
                 } else {

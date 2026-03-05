@@ -34,6 +34,9 @@ public class ExecutionResultServiceImpl implements ExecutionResultService {
                     .executionStatus(result.getExecutionStatus())
                     .lastUpdatedOn(result.getLastUpdatedOn())
                     .build();
+            if(result.getExecutionDuration() != null){
+                resultStatus.setExecutionDuration(result.getExecutionDuration());
+            }
             return new ResponseEntity(new ApiResponse(HttpStatus.OK, 200, resultStatus), HttpStatus.OK);
 
         }else{

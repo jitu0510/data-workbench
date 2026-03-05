@@ -20,6 +20,7 @@ public class Result extends BaseEntity{
     private String executionId;
     private String projectId;
     private String projectName;
+    private String testCaseName;
     private String testCaseId;
     private Long executionDuration;
     private String type;

@@ -95,6 +95,7 @@ public class ComparatorExecutionService {
             result.setProjectId(project.getProjectId());
             result.setProjectName(project.getProjectName());
             result.setExecutionId(executionId);
+            result.setTestCaseName(testCase.getName());
             result.setReportPath(reportPath);
             result.setResultFileName(reportPath);
             result.setCreateEntity(user.getUsername(), user.getEmail());

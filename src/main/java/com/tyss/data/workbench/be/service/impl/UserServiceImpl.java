@@ -102,9 +102,9 @@ public class UserServiceImpl implements UserService {
     public ResponseEntity<ApiResponse> updateUser(String adminEmail, String userId, UpdateUserDto updateUserDto) {
         User admin = userDao.findByEmail(adminEmail);
         User existingUser = userDao.findByEmailCheck(updateUserDto.getEmail());
-        if(Objects.nonNull(existingUser)){
-            return ResponseUtil.getBadRequestResponse("Email ID is already registered with another user");
-        }
+//        if(Objects.nonNull(existingUser)){
+//            return ResponseUtil.getBadRequestResponse("Email ID is already registered with another user");
+//        }
         if (!admin.getRole().equals("ADMIN"))
             return ResponseUtil.getBadRequestResponse("You're not an authorized person");
         User user = userDao.findUserByUserId(userId);
