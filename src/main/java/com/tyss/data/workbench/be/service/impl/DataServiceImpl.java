@@ -31,6 +31,16 @@ public class DataServiceImpl implements DataService {
             DataConnection sourceConnection = extractDataConnection(parameters, "sourceConnection");
             DataConnection targetConnection = extractDataConnection(parameters, "targetConnection");
 
+            String sourceDataSet = (String) parameters.get("sourceDataSet");
+            String targetDataSet = (String) parameters.get("targetDataSet");
+
+            String sourceSchema = (String) parameters.get("sourceSchema");
+            String targetSchema = (String) parameters.get("targetSchema");
+
+            String sourceTable = (String) parameters.get("sourceTable");
+            String targetTable = (String) parameters.get("targetTable");
+
+
             String rawSourceQuery = (String) parameters.get("sourceQuery");
             String rawTargetQuery = (String) parameters.get("targetQuery");
 
@@ -38,21 +48,34 @@ public class DataServiceImpl implements DataService {
             String targetQuery = cleanSQL(rawTargetQuery);
 
             System.out.println("DataConnection: "+sourceConnection);
+            String sourceUrlUpdated = sourceConnection.getUrl();
+            String targetUrlUpdated = targetConnection.getUrl();
+            if(sourceConnection.getDriverClassName().contains("mysql")) {
+                String sourceUrl = sourceConnection.getUrl();
+                int lastSlash1 = sourceUrl.lastIndexOf('/');
+                sourceUrlUpdated = sourceUrl.substring(0, lastSlash1 + 1) + sourceSchema;
+            }
+
+            if(targetConnection.getDriverClassName().contains("mysql")) {
+                String targetUrl = targetConnection.getUrl();
+                int lastSlash2 = targetUrl.lastIndexOf('/');
+                targetUrlUpdated = targetUrl.substring(0, lastSlash2 + 1) + targetSchema;
+            }
 
             Dataset<Row> sourceData = sparkSession.read().format("jdbc")
-                    .option("url", sourceConnection.getUrl())
+                    .option("url", sourceUrlUpdated)
                     .option("user", sourceConnection.getUsername())
                     .option("password", sourceConnection.getPassword())
                     .option("numPartitions", 20)
-                    .option("query", wrapAsSubquery(sourceQuery, sourceConnection.getUrl()))
+                    .option("query", wrapAsSubquery(sourceQuery, sourceUrlUpdated))
                     .load();
 
             Dataset<Row> targetData = sparkSession.read().format("jdbc")
-                    .option("url", targetConnection.getUrl())
+                    .option("url", targetUrlUpdated)
                     .option("user", targetConnection.getUsername())
                     .option("password", targetConnection.getPassword())
                     .option("numPartitions", 20)
-                    .option("query", wrapAsSubquery(targetQuery, targetConnection.getUrl()))
+                    .option("query", wrapAsSubquery(targetQuery, targetUrlUpdated))
                     .load();
 
             sourceData = dedupeColumns(sourceData);

@@ -56,7 +56,7 @@ public class DataComparatorEngine {
                         params.getTargetConnection(),
                         comparator.getTargetQuery()
                 );
-
+        System.out.println(source);
         System.out.println("SOURCE ROW COUNT = " + source.size());
         System.out.println("TARGET ROW COUNT = " + target.size());
 

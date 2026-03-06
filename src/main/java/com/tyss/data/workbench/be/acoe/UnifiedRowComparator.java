@@ -35,10 +35,82 @@ public class UnifiedRowComparator {
             List<ColumnMapping> mappings
     ) {
 
-        Map<Object, Map<String, Object>> srcIndex = indexByJoinKeys(sourceRows, joinKeys);
-        Map<Object, Map<String, Object>> tgtIndex = indexByJoinKeys(targetRows, joinKeys);
+        Map<Object, List<Map<String, Object>>> srcIndex = indexByJoinKeys(sourceRows, joinKeys);
+        Map<Object, List<Map<String, Object>>> tgtIndex = indexByJoinKeys(targetRows, joinKeys);
 
-        return compareIndexed(srcIndex, tgtIndex, mappings);
+        return compareIndexedLists(srcIndex, tgtIndex, mappings);
+    }
+
+    private static List<RowComparisonResult> compareIndexedLists(
+            Map<Object, List<Map<String, Object>>> srcIndex,
+            Map<Object, List<Map<String, Object>>> tgtIndex,
+            List<ColumnMapping> mappings
+    ) {
+
+        List<RowComparisonResult> results = new ArrayList<>();
+        Set<Object> seen = new HashSet<>();
+
+        for (var e : srcIndex.entrySet()) {
+
+            Object key = e.getKey();
+            List<Map<String, Object>> srcRows = e.getValue();
+            List<Map<String, Object>> tgtRows = tgtIndex.get(key);
+
+            if (tgtRows == null) {
+
+                for (Map<String,Object> sRow : srcRows) {
+                    results.add(RowComparisonResult.onlyInSource(key.toString(), sRow));
+                }
+
+            } else {
+
+                int max = Math.max(srcRows.size(), tgtRows.size());
+
+                for(int i=0;i<max;i++) {
+
+                    Map<String,Object> sRow = i < srcRows.size() ? srcRows.get(i) : null;
+                    Map<String,Object> tRow = i < tgtRows.size() ? tgtRows.get(i) : null;
+
+                    if(sRow == null) {
+                        results.add(RowComparisonResult.onlyInTarget(key.toString(), tRow));
+                    }
+                    else if(tRow == null) {
+                        results.add(RowComparisonResult.onlyInSource(key.toString(), sRow));
+                    }
+                    else {
+
+                        Map<String,Boolean> diff = computeCellDiff(sRow,tRow,mappings);
+
+                        results.add(RowComparisonResult.matched(
+                                key.toString(),
+                                sRow,
+                                tRow,
+                                diff
+                        ));
+                    }
+                }
+            }
+
+            seen.add(key);
+        }
+
+        for (var e : tgtIndex.entrySet()) {
+
+            if(!seen.contains(e.getKey())) {
+
+                for(Map<String,Object> row : e.getValue()) {
+
+                    results.add(
+                            RowComparisonResult.onlyInTarget(
+                                    e.getKey().toString(),
+                                    row
+                            )
+                    );
+                }
+            }
+        }
+
+        return results;
     }
 
     // =====================================================
@@ -297,16 +369,20 @@ public class UnifiedRowComparator {
         return index;
     }
 
-    private static Map<Object, Map<String, Object>> indexByJoinKeys(
+    private static Map<Object, List<Map<String, Object>>> indexByJoinKeys(
             List<Map<String, Object>> rows,
             List<String> keys
     ) {
 
-        Map<Object, Map<String, Object>> index = new LinkedHashMap<>();
+        Map<Object, List<Map<String, Object>>> index = new LinkedHashMap<>();
 
         for (Map<String, Object> row : rows) {
+
             JoinKey key = new JoinKey(keys, row);
-            index.put(key, normalizeRow(row));
+
+            index
+                    .computeIfAbsent(key, k -> new ArrayList<>())
+                    .add(normalizeRow(row));
         }
 
         return index;

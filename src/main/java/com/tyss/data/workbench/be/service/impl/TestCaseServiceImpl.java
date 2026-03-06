@@ -353,6 +353,7 @@ public class TestCaseServiceImpl implements TestCaseService {
                 result.setTestCaseId(testCase.getId());
                 result.setProjectName(project.getProjectName());
                 result.setProjectId(projectId);
+                result.setTestCaseName(testCase.getName());
                 result.setCreateEntity(user.getUsername(), user.getEmail());
                 result.setModifiedEntity(user.getUsername(), user.getEmail());
                 result.setProjectName(project.getProjectName());
@@ -975,6 +976,7 @@ public class TestCaseServiceImpl implements TestCaseService {
             String executionIdFinal = executionId;
             result.setExecutionId(executionIdFinal);
             result.setTestCaseId(testCaseId);
+            result.setTestCaseName(testCase.getName());
             result.setCreatedByEmail(user.getCreatedByEmail());
             result.setIsScheduled(true);  // or setIsScheduled(true)
             result.setScheduledAt(scheduleTime);
@@ -1024,8 +1026,6 @@ public class TestCaseServiceImpl implements TestCaseService {
         }
         return columns;
     }
-
-
 
 
 }
