@@ -42,7 +42,7 @@ public class UserDaoImpl implements UserDao {
 
     @Override
     public User findUserByUserId(String userId){
-        return userRepository.findById(userId).orElseThrow(() -> new NoSuchElementException("User with id not found" + userId));
+        return userRepository.findById(userId).orElseThrow(() -> new RuntimeException("User with id not found" + userId));
     }
 
     @Override

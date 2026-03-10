@@ -24,6 +24,7 @@ import com.tyss.data.workbench.be.utils.*;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -41,6 +42,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 @Service
 @RequiredArgsConstructor
@@ -72,6 +74,10 @@ public class TestCaseServiceImpl implements TestCaseService {
 
     @Autowired
     private JDBCService jdbcService;
+
+    @Autowired
+    @Qualifier("taskExecutor")
+    Executor asyncExecutor;
 
     @Override
     public ResponseEntity<ApiResponse> exectueTestCase(TestCaseDto testCaseDto) throws Exception {
@@ -408,7 +414,7 @@ public class TestCaseServiceImpl implements TestCaseService {
                             }
 
                         }
-                    });
+                    }, asyncExecutor);
 
                 } else if (testCase.getType().equalsIgnoreCase("quality") && Objects.nonNull(testCase.getDataQuality())) {
                     CompletableFuture.runAsync(() -> {
@@ -436,7 +442,7 @@ public class TestCaseServiceImpl implements TestCaseService {
                             }
 
                         }
-                    });
+                    }, asyncExecutor);
                 } else {
                     return ResponseUtil.getBadRequestResponse("Type of the TestCase doesn't match!");
                 }
@@ -772,11 +778,6 @@ public class TestCaseServiceImpl implements TestCaseService {
                 //
             }
 
-
-
-
-
-
             Map<String, Object> parameters = new HashMap<>();
 
             if(!isSourceFile) {
@@ -953,7 +954,7 @@ public class TestCaseServiceImpl implements TestCaseService {
             // Convert to local datetime string (no timezone)
             LocalDateTime scheduledAtLocal = zonedDateTime.toLocalDateTime();
 
-            System.out.println(scheduledAtLocal);
+           // System.out.println(scheduledAtLocal);
             if (scheduleTime.isBefore(Instant.now())) {
                 return ResponseEntity.badRequest()
                         .body(new ApiResponse(HttpStatus.BAD_REQUEST, 400, "Scheduled time must be in the future"));

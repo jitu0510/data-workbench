@@ -20,7 +20,7 @@ public class ProjectDaoImpl implements ProjectDao {
     }
 
     public Project getProject(String projectId){
-        return projectRepository.findById(projectId).orElseThrow(() -> new NoSuchElementException("Project with id "+projectId+" not found"));
+        return projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project with id "+projectId+" not found"));
     }
 
     public Project updateProject(Project project){

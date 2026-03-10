@@ -22,7 +22,7 @@ public interface AmazonClientService {
 
     byte[] getFile(String s3Path);
 
-    void deleteFile(UploadedFile file);
+    void deleteFile(String s3Path);
 
     S3Object getS3Object(String path);
 

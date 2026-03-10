@@ -1,4 +1,7 @@
 spring:
+    datasource:
+        hikari:
+            maximum-pool-size: 40
     servlet:
         multipart:
             max-file-size: 200MB

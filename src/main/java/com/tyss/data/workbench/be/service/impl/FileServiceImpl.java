@@ -79,7 +79,7 @@ public class FileServiceImpl implements FileService {
                 .orElseThrow(() -> new RuntimeException("File metadata not found"));
 
         // Delete from S3
-        amazonClientService.deleteFile(file);
+        amazonClientService.deleteFile(file.getS3Path());
 
         // Delete metadata from Mongo
         fileRepository.deleteById(id);

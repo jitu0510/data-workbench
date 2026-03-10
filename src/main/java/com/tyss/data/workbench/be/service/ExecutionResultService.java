@@ -10,4 +10,6 @@ public interface ExecutionResultService {
     Result getExecutionResult(String executionId);
 
     ResponseEntity<ApiResponse> getAllExecutions(String projectId);
+
+    ResponseEntity<ApiResponse> deleteExecution(String projectId, String userId, String executionId);
 }

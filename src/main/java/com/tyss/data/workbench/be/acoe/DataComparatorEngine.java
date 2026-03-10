@@ -56,7 +56,7 @@ public class DataComparatorEngine {
                         params.getTargetConnection(),
                         comparator.getTargetQuery()
                 );
-        System.out.println(source);
+      //  System.out.println(source);
         System.out.println("SOURCE ROW COUNT = " + source.size());
         System.out.println("TARGET ROW COUNT = " + target.size());
 
@@ -65,27 +65,27 @@ public class DataComparatorEngine {
         // ------------------------------------
         List<String> joinKeys;
 
-        if ("mongodb".equalsIgnoreCase(params.getSourceConnection().getSourceType())) {
-            // Mongo: JOIN keys must come from mapping list
-            joinKeys = List.of(
-                    "employee_id",
-                    "department_id",
-                    "timesheet_id"
-
-            );
-
-        } else {
+//        if ("mongodb".equalsIgnoreCase(params.getSourceConnection().getSourceType())) {
+//            // Mongo: JOIN keys must come from mapping list
+//            joinKeys = List.of(
+//                    "employee_id",
+//                    "department_id",
+//                    "timesheet_id"
+//
+//            );
+//
+//        } else {
             // SQL: extract automatically
             joinKeys = SqlJoinKeyExtractor.extractJoinKeys(
                     (String) comparator.getSourceQuery()
             );
-        }
+        //}
 
         boolean useJoinKeys = !joinKeys.isEmpty();
 
         if (!useJoinKeys) {
             System.out.println(
-                    "⚠ No JOIN keys found. Falling back to row-order comparison."
+                    "No JOIN keys found. Falling back to row-order comparison."
             );
         }
 
@@ -93,7 +93,7 @@ public class DataComparatorEngine {
         System.out.println("JOIN KEYS = " + joinKeys);
 
         // ------------------------------------
-        // 3️⃣ Compare rows using JOIN keys
+        // Compare rows using JOIN keys
         // ------------------------------------
         if (!joinKeys.isEmpty()) {
             return UnifiedRowComparator.compareByJoinKeys(
@@ -126,8 +126,8 @@ public class DataComparatorEngine {
 
         switch (cfg.getSourceType().toLowerCase()) {
 
-            case "mongodb":
-                return fetchFromMongo(cfg, queryOrFile);
+//            case "mongodb":
+//                return fetchFromMongo(cfg, queryOrFile);
 
             case "file":
                 return fetchFromFile(cfg, queryOrFile);
@@ -285,79 +285,8 @@ public class DataComparatorEngine {
     /**
      * Mongo fetch (aggregation pipeline)
      */
-    private List<Map<String, Object>> fetchFromMongo(
-            ConnectionConfig cfg,
-            Object pipelineObj
-    ) {
-
-        MongoClient client = MongoClients.create(cfg.getUrl());
-        MongoDatabase db = client.getDatabase(cfg.getDatabaseName());
-        MongoCollection<Document> collection =
-                db.getCollection(cfg.getCollectionName());
-
-        List<Bson> pipeline = new ArrayList<>();
-
-        // pipelineObj is expected to be List<Map<String,Object>>
-        List<?> stages = (List<?>) pipelineObj;
-
-        for (Object stage : stages) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> stageMap = (Map<String, Object>) stage;
-
-            pipeline.add(
-                    BsonDocument.parse(
-                            new Document(stageMap).toJson()
-                    )
-            );
-        }
 
 
-        List<Map<String, Object>> rows = new ArrayList<>();
 
-        for (Document doc : collection.aggregate(pipeline)) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            for (Map.Entry<String, Object> e : doc.entrySet()) {
-                String col = e.getKey().toLowerCase();
-                if (!SYSTEM_COLUMNS.contains(col)) {
-                    row.put(col, normalizeMongoValue(e.getValue()));
-                }
-
-            }
-            rows.add(row);
-        }
-
-        client.close();
-        return rows;
-    }
-
-    /**
-     * Mongo value normalization
-     */
-    private Object normalizeMongoValue(Object value) {
-
-        if (value == null) return null;
-
-        // MongoDB ObjectId → String
-        if (value instanceof ObjectId) {
-            return value.toString();
-        }
-
-        // MongoDB Date → yyyy-MM-dd (DATE only)
-        if (value instanceof Date) {
-            return ((Date) value)
-                    .toInstant()
-                    .atZone(ZoneOffset.UTC)
-                    .toLocalDate()
-                    .toString(); // yyyy-MM-dd
-        }
-
-        // Embedded document → stable JSON
-        if (value instanceof Document) {
-            return ((Document) value).toJson();
-        }
-
-        // Everything else unchanged
-        return value;
-    }
 
 }

@@ -183,11 +183,11 @@ public class AmazonClientServiceImpl implements AmazonClientService {
     /**
      * Delete file from S3 + MongoDB
      */
-    public void deleteFile(UploadedFile file) {
+    public void deleteFile(String s3Path) {
 
         // Delete from S3
-        if (s3client.doesObjectExist(bucketName, file.getS3Path())) {
-            s3client.deleteObject(bucketName, file.getS3Path());
+        if (s3client.doesObjectExist(bucketName, s3Path)) {
+            s3client.deleteObject(bucketName, s3Path);
         }
 
         // Delete metadata from Mongo

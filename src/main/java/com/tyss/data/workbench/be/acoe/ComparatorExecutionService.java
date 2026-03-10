@@ -40,9 +40,6 @@ public class ComparatorExecutionService {
 
         try {
             long st = System.currentTimeMillis();
-            // ------------------------------------
-            // 1️⃣ Deserialize configs safely
-            // ------------------------------------
             ObjectMapper mapper = new ObjectMapper()
                     .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
@@ -64,8 +61,7 @@ public class ComparatorExecutionService {
             List<RowComparisonResult> comparisonResults =
                     //  dataComparatorEngineForMapping.run(params, comparator, testCase.getDataComparator().getMappingList());
                     dataComparatorEngine.run(params, comparator);
-
-            System.out.println("RowComparisonResult: "+comparisonResults);
+            //System.out.println("RowComparisonResult: "+comparisonResults);
 
             // ------------------------------------
             //  Generate Excel report

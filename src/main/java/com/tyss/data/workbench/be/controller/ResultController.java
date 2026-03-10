@@ -5,10 +5,7 @@ import com.tyss.data.workbench.be.data.model.dto.ApiResponse;
 import com.tyss.data.workbench.be.service.ExecutionResultService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/result")
@@ -25,5 +22,12 @@ public class ResultController {
     @GetMapping("/all")
     public ResponseEntity<ApiResponse> getAllExecutions(@RequestParam String projectId){
         return executionResultService.getAllExecutions(projectId);
+    }
+
+    @DeleteMapping("/delete-execution")
+    public ResponseEntity<ApiResponse> deleteExecution(@RequestParam("projectId") String projectId,
+                                                       @RequestParam("userId") String userId,
+                                                       @RequestParam("executionId") String executionId){
+        return executionResultService.deleteExecution(projectId, userId, executionId);
     }
 }
