@@ -3,6 +3,7 @@ package com.tyss.data.workbench.be.acoe;
 
 import org.bson.Document;
 import org.bson.types.ObjectId;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.time.ZoneId;
@@ -12,10 +13,13 @@ import java.util.stream.Collectors;
 
 public final class FastRowComparator {
 
+    @Autowired
+    private RowComparisonResult rowComparisonResult;
+
     // =====================================================
     // PUBLIC API (PK MODE)
     // =====================================================
-    public static List<RowComparisonResult> compareByPrimaryKey(
+    public List<RowComparisonResult> compareByPrimaryKey(
             List<Map<String, Object>> sourceRows,
             List<Map<String, Object>> targetRows,
             String srcPk,
@@ -60,25 +64,25 @@ public final class FastRowComparator {
             Map<String, Object> t = tgt.get(key);
 
             if (s != null && t == null) {
-                out.add(RowComparisonResult.onlyInSource(key.toString(), s));
+                out.add(rowComparisonResult.onlyInSource(key.toString(), s));
                 continue;
             }
 
             if (s == null) {
-                out.add(RowComparisonResult.onlyInTarget(key.toString(), t));
+                out.add(rowComparisonResult.onlyInTarget(key.toString(), t));
                 continue;
             }
 
             // 🔥 FAST PATH
             if (Objects.equals(srcHash.get(key), tgtHash.get(key))) {
-                out.add(RowComparisonResult.matched(
+                out.add(rowComparisonResult.matched(
                         key.toString(), s, t, Collections.emptyMap()
                 ));
                 continue;
             }
 
             // 🔥 SLOW PATH (only for changed rows)
-            out.add(RowComparisonResult.matched(
+            out.add(rowComparisonResult.matched(
                     key.toString(),
                     s,
                     t,
@@ -93,7 +97,7 @@ public final class FastRowComparator {
     // =====================================================
     // PUBLIC API (JOIN KEY MODE)
     // =====================================================
-    public static List<RowComparisonResult> compareByJoinKeys(
+    public List<RowComparisonResult> compareByJoinKeys(
             List<Map<String, Object>> sourceRows,
             List<Map<String, Object>> targetRows,
             List<String> joinKeys
@@ -108,7 +112,7 @@ public final class FastRowComparator {
         return compareIndexedJoin(src, tgt);
     }
 
-    private static long rowHash(Map<String, Object> row) {
+    private long rowHash(Map<String, Object> row) {
         long h = 1125899906842597L; // prime
         for (Object v : row.values()) {
             Object n = normalize(v);
@@ -121,7 +125,7 @@ public final class FastRowComparator {
     // =====================================================
     // CORE COMPARISON (PARALLEL)
     // =====================================================
-    private static List<RowComparisonResult> compareIndexed(
+    private List<RowComparisonResult> compareIndexed(
             Map<Object, Map<String, Object>> src,
             Map<Object, Map<String, Object>> tgt
     ) {
@@ -137,18 +141,18 @@ public final class FastRowComparator {
                     Map<String, Object> t = tgt.get(key);
 
                     if (s != null && t == null) {
-                        return RowComparisonResult.onlyInSource(
+                        return rowComparisonResult.onlyInSource(
                                 key.toString(), s
                         );
                     }
 
                     if (s == null) {
-                        return RowComparisonResult.onlyInTarget(
+                        return rowComparisonResult.onlyInTarget(
                                 key.toString(), t
                         );
                     }
 
-                    return RowComparisonResult.matched(
+                    return rowComparisonResult.matched(
                             key.toString(),
                             s,
                             t,
@@ -159,7 +163,7 @@ public final class FastRowComparator {
                 .collect(Collectors.toList());
     }
 
-    private static List<RowComparisonResult> compareIndexedJoin(
+    private List<RowComparisonResult> compareIndexedJoin(
             Map<JoinKey, Map<String, Object>> src,
             Map<JoinKey, Map<String, Object>> tgt
     ) {
@@ -175,18 +179,18 @@ public final class FastRowComparator {
                     Map<String, Object> t = tgt.get(key);
 
                     if (s != null && t == null) {
-                        return RowComparisonResult.onlyInSource(
+                        return rowComparisonResult.onlyInSource(
                                 key.toString(), s
                         );
                     }
 
                     if (s == null) {
-                        return RowComparisonResult.onlyInTarget(
+                        return rowComparisonResult.onlyInTarget(
                                 key.toString(), t
                         );
                     }
 
-                    return RowComparisonResult.matched(
+                    return rowComparisonResult.matched(
                             key.toString(),
                             s,
                             t,
@@ -200,7 +204,7 @@ public final class FastRowComparator {
     // =====================================================
     // INDEXING (FAST + THREAD-SAFE)
     // =====================================================
-    private static Map<Object, Map<String, Object>> indexByKey(
+    private Map<Object, Map<String, Object>> indexByKey(
             List<Map<String, Object>> rows,
             String pk
     ) {
@@ -216,7 +220,7 @@ public final class FastRowComparator {
         return map;
     }
 
-    private static Map<JoinKey, Map<String, Object>> indexByJoinKey(
+    private Map<JoinKey, Map<String, Object>> indexByJoinKey(
             List<Map<String, Object>> rows,
             List<String> keys
     ) {
@@ -232,7 +236,7 @@ public final class FastRowComparator {
     // =====================================================
     // CELL DIFF (NUMERIC + DATE SAFE)
     // =====================================================
-    private static Map<String, Boolean> computeCellDiff(
+    private Map<String, Boolean> computeCellDiff(
             Map<String, Object> source,
             Map<String, Object> target
     ) {
@@ -261,7 +265,7 @@ public final class FastRowComparator {
     // =====================================================
     // NORMALIZATION (CRITICAL)
     // =====================================================
-    private static Object normalizeKey(Object v) {
+    private Object normalizeKey(Object v) {
 
         if (v == null) return null;
 
@@ -280,7 +284,7 @@ public final class FastRowComparator {
         return v.toString();
     }
 
-    private static Object normalize(Object v) {
+    private Object normalize(Object v) {
 
         if (v == null) return null;
 
@@ -311,7 +315,7 @@ public final class FastRowComparator {
     // =====================================================
     // JOIN KEY VALUE OBJECT
     // =====================================================
-    private static final class JoinKey {
+    private final class JoinKey {
 
         private final List<Object> values;
 

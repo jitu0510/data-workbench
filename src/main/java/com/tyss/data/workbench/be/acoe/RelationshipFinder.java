@@ -159,53 +159,79 @@ public class RelationshipFinder {
 
         if (driver.contains("mysql")) {
             sql = """
-                SELECT 
-                    CONSTRAINT_NAME,
-                    TABLE_NAME,
-                    COLUMN_NAME,
-                    REFERENCED_TABLE_NAME,
-                    REFERENCED_COLUMN_NAME
-                FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-                WHERE TABLE_SCHEMA = ?
-                  AND REFERENCED_TABLE_NAME IS NOT NULL
-            """;
+            SELECT 
+                CONSTRAINT_NAME,
+                TABLE_NAME,
+                COLUMN_NAME,
+                REFERENCED_TABLE_NAME,
+                REFERENCED_COLUMN_NAME
+            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+            WHERE TABLE_SCHEMA = ?
+              AND REFERENCED_TABLE_NAME IS NOT NULL
+        """;
         }
         else if (driver.contains("postgres")) {
             sql = """
-                SELECT
-                    tc.constraint_name,
-                    tc.table_name,
-                    kcu.column_name,
-                    ccu.table_name AS referenced_table_name,
-                    ccu.column_name AS referenced_column_name
-                FROM information_schema.table_constraints tc
-                JOIN information_schema.key_column_usage kcu
-                     ON tc.constraint_name = kcu.constraint_name
-                JOIN information_schema.constraint_column_usage ccu
-                     ON ccu.constraint_name = tc.constraint_name
-                WHERE tc.constraint_type = 'FOREIGN KEY'
-                  AND tc.table_schema = ?
-            """;
+            SELECT
+                tc.constraint_name,
+                tc.table_name,
+                kcu.column_name,
+                ccu.table_name AS referenced_table_name,
+                ccu.column_name AS referenced_column_name
+            FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu
+                 ON tc.constraint_name = kcu.constraint_name
+            JOIN information_schema.constraint_column_usage ccu
+                 ON ccu.constraint_name = tc.constraint_name
+            WHERE tc.constraint_type = 'FOREIGN KEY'
+              AND tc.table_schema = ?
+        """;
         }
         else if (driver.contains("oracle")) {
             sql = """
-                SELECT
-                    a.constraint_name,
-                    a.table_name,
-                    acc.column_name,
-                    a_r.table_name AS referenced_table_name,
-                    acc_r.column_name AS referenced_column_name
-                FROM all_constraints a
-                JOIN all_constraints a_r
-                    ON a.r_constraint_name = a_r.constraint_name
-                JOIN all_cons_columns acc
-                    ON a.constraint_name = acc.constraint_name
-                JOIN all_cons_columns acc_r
-                    ON a.r_constraint_name = acc_r.constraint_name
-                    AND acc.position = acc_r.position
-                WHERE a.constraint_type = 'R'
-                  AND a.owner = UPPER(?)
-            """;
+            SELECT
+                a.constraint_name,
+                a.table_name,
+                acc.column_name,
+                a_r.table_name AS referenced_table_name,
+                acc_r.column_name AS referenced_column_name
+            FROM all_constraints a
+            JOIN all_constraints a_r
+                ON a.r_constraint_name = a_r.constraint_name
+            JOIN all_cons_columns acc
+                ON a.constraint_name = acc.constraint_name
+            JOIN all_cons_columns acc_r
+                ON a.r_constraint_name = acc_r.constraint_name
+                AND acc.position = acc_r.position
+            WHERE a.constraint_type = 'R'
+              AND a.owner = UPPER(?)
+        """;
+        }
+        else if (driver.contains("sqlserver") || driver.contains("mssql")) {
+            sql = """
+            SELECT
+                fk.name AS CONSTRAINT_NAME,
+                tp.name AS TABLE_NAME,
+                cp.name AS COLUMN_NAME,
+                tr.name AS REFERENCED_TABLE_NAME,
+                cr.name AS REFERENCED_COLUMN_NAME
+            FROM sys.foreign_keys fk
+            JOIN sys.foreign_key_columns fkc
+                 ON fk.object_id = fkc.constraint_object_id
+            JOIN sys.tables tp
+                 ON fkc.parent_object_id = tp.object_id
+            JOIN sys.columns cp
+                 ON fkc.parent_object_id = cp.object_id
+                AND fkc.parent_column_id = cp.column_id
+            JOIN sys.tables tr
+                 ON fkc.referenced_object_id = tr.object_id
+            JOIN sys.columns cr
+                 ON fkc.referenced_object_id = cr.object_id
+                AND fkc.referenced_column_id = cr.column_id
+            JOIN sys.schemas s
+                 ON tp.schema_id = s.schema_id
+            WHERE s.name = ?
+        """;
         }
         else {
             throw new RuntimeException("Unsupported database: " + driver);

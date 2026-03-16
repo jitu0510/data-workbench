@@ -10,9 +10,9 @@ import java.util.Map;
 
 public class CsvReportWriterForMapping {
 
-    private static final String BASE_DIR = "C:\\ETL-Reports";
+    private final String BASE_DIR = "C:\\ETL-Reports";
 
-    public static String writeJoinKeyDiffCsvReport(
+    public String writeJoinKeyDiffCsvReport(
             List<RowComparisonResult> results,
             List<Mapping> mappings
     ) throws Exception {
@@ -32,7 +32,7 @@ public class CsvReportWriterForMapping {
     // ======================================================
     // COMPARISON SHEET (MAIN CSV)
     // ======================================================
-    private static void writeComparison(
+    private void writeComparison(
             List<RowComparisonResult> results,
             List<Mapping> mappings,
             String dir
@@ -78,7 +78,7 @@ public class CsvReportWriterForMapping {
     // ======================================================
     // HEADER
     // ======================================================
-    private static void writeHeader(
+    private void writeHeader(
             BufferedWriter bw,
             List<Mapping> mappings
     ) throws Exception {
@@ -95,7 +95,7 @@ public class CsvReportWriterForMapping {
     // ======================================================
     // ROW OUTPUT
     // ======================================================
-    private static void writeRow(
+    private void writeRow(
             BufferedWriter bw,
             String rowKey,
             String side,
@@ -128,7 +128,7 @@ public class CsvReportWriterForMapping {
     // ======================================================
     // UTIL METHODS
     // ======================================================
-    private static BufferedWriter writer(String dir, String file)
+    private BufferedWriter writer(String dir, String file)
             throws Exception {
         return new BufferedWriter(
                 new FileWriter(dir + File.separator + file),
@@ -136,7 +136,7 @@ public class CsvReportWriterForMapping {
         );
     }
 
-    private static Object getCaseInsensitive(Map<String, Object> row, String key) {
+    private Object getCaseInsensitive(Map<String, Object> row, String key) {
         if (row == null || key == null) return null;
 
         for (Map.Entry<String, Object> e : row.entrySet()) {
@@ -147,7 +147,7 @@ public class CsvReportWriterForMapping {
         return null;
     }
 
-    private static String escape(Object v) {
+    private String escape(Object v) {
         if (v == null) return "";
         String s = String.valueOf(v);
         if (s.contains(",") || s.contains("\"") || s.contains("\n")) {

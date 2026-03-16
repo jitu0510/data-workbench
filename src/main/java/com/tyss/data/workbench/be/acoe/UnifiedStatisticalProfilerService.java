@@ -24,7 +24,7 @@ public class UnifiedStatisticalProfilerService {
     // =====================================================================
     // PUBLIC MAIN ENTRY
     // =====================================================================
-    public Map<String, Map<String, Object>> computeStatistics(
+     public Map<String, Map<String, Object>> computeStatistics(
             String tableName,
             List<Map<String, Object>> metadata,
             DataConnection conn) {
@@ -34,7 +34,6 @@ public class UnifiedStatisticalProfilerService {
         JdbcTemplate jdbc = dynamicDataSourceService.getJdbcTemplate(conn.getUrl());
         String dbType = detectDbType(conn);
 
-        // Final results
         Map<String, Map<String, Object>> result = new LinkedHashMap<>();
 
         for (Map<String, Object> meta : metadata) {
@@ -48,24 +47,46 @@ public class UnifiedStatisticalProfilerService {
             try {
 
                 // ============================================================
-                // DECIDE BASED ON DATA TYPE
+                // ORACLE
                 // ============================================================
                 if (dbType.equals("oracle")) {
 
                     if (isNumeric(dataType)) {
-                        result.put(col, computeOracleNumericStats(jdbc,tableName, col));
+                        result.put(col, computeOracleNumericStats(jdbc, tableName, col));
                         continue;
                     }
                     if (isString(dataType)) {
-                        result.put(col, computeOracleStringStats(jdbc ,tableName, col));
+                        result.put(col, computeOracleStringStats(jdbc, tableName, col));
                         continue;
                     }
                     if (isDate(dataType)) {
-                        result.put(col, computeOracleDateStats(jdbc,tableName, col));
+                        result.put(col, computeOracleDateStats(jdbc, tableName, col));
                         continue;
                     }
-
                 }
+
+                // ============================================================
+                // SQL SERVER
+                // ============================================================
+                else if (dbType.equals("sqlserver") || dbType.equals("mssql")) {
+
+                    if (isNumeric(dataType)) {
+                        result.put(col, computeSqlServerNumericStats(jdbc, tableName, col));
+                        continue;
+                    }
+                    if (isString(dataType)) {
+                        result.put(col, computeSqlServerStringStats(jdbc, tableName, col));
+                        continue;
+                    }
+                    if (isDate(dataType)) {
+                        result.put(col, computeSqlServerDateStats(jdbc, tableName, col));
+                        continue;
+                    }
+                }
+
+                // ============================================================
+                // GENERIC (MYSQL / POSTGRES)
+                // ============================================================
                 else if (isNumeric(dataType)) {
                     result.put(col, computeNumericStats(dbType, jdbc, tableName, col));
                 }
@@ -76,7 +97,6 @@ public class UnifiedStatisticalProfilerService {
                     result.put(col, computeDateStats(dbType, jdbc, tableName, col));
                 }
                 else {
-                    // Unsupported types
                     Map<String, Object> unsupported = new LinkedHashMap<>();
                     unsupported.put("Data Type", dataType);
                     unsupported.put("Message", "Statistics not applicable");
@@ -84,8 +104,6 @@ public class UnifiedStatisticalProfilerService {
                 }
 
             } catch (Exception ex) {
-                // Spark fallback for unsupported SQL features
-                //result.put(col, computeUsingSpark(tableName, col));
                 ex.printStackTrace();
             }
         }
@@ -162,6 +180,54 @@ public class UnifiedStatisticalProfilerService {
         }
 
         return out;
+    }
+
+    private Map<String, Object> computeSqlServerNumericStats(JdbcTemplate jdbc, String table, String col) {
+
+        String sql = String.format("""
+        SELECT
+            COUNT(*) AS total_rows,
+            COUNT(%s) AS non_null_rows,
+            COUNT(*) - COUNT(%s) AS null_rows,
+            COUNT(DISTINCT %s) AS distinct_count,
+            MIN(%s) AS min_value,
+            MAX(%s) AS max_value,
+            AVG(CAST(%s AS FLOAT)) AS avg_value
+        FROM %s
+    """, col, col, col, col, col, col, table);
+
+        return jdbc.queryForMap(sql);
+    }
+
+    private Map<String, Object> computeSqlServerStringStats(JdbcTemplate jdbc, String table, String col) {
+
+        String sql = """
+        SELECT
+            COUNT(*) AS total_rows,
+            COUNT(%s) AS non_null_rows,
+            COUNT(*) - COUNT(%s) AS null_rows,
+            COUNT(DISTINCT %s) AS distinct_count,
+            MIN(LEN(%s)) AS min_length,
+            MAX(LEN(%s)) AS max_length
+        FROM %s
+    """.formatted(col, col, col, col, col, table);
+
+        return jdbc.queryForMap(sql);
+    }
+    private Map<String, Object> computeSqlServerDateStats(JdbcTemplate jdbc, String table, String col) {
+
+        String sql = String.format("""
+        SELECT
+            COUNT(*) AS total_rows,
+            COUNT(%s) AS non_null_rows,
+            COUNT(*) - COUNT(%s) AS null_rows,
+            MIN(%s) AS min_date,
+            MAX(%s) AS max_date,
+            DATEDIFF(DAY, MIN(%s), MAX(%s)) AS date_range_days
+        FROM %s
+    """, col, col, col, col, col, col, table);
+
+        return jdbc.queryForMap(sql);
     }
 
 

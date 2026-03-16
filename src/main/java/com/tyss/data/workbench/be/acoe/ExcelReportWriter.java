@@ -3,31 +3,33 @@ package com.tyss.data.workbench.be.acoe;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.*;
 
+@Component
 public class ExcelReportWriter {
 
-    private static final String BASE_DIR = "C:\\ETL-Reports";
+    private final String BASE_DIR = "C:\\ETL-Reports";
 
-    private static final int COL_ROW_KEY = 0;
-    private static final int COL_SIDE = 1;
-    private static final int COL_STATUS = 2;
-    private static final int DATA_START_COL = 3;
+    private final int COL_ROW_KEY = 0;
+    private final int COL_SIDE = 1;
+    private final int COL_STATUS = 2;
+    private final int DATA_START_COL = 3;
 
     // ======================================================
     // PUBLIC ENTRY POINT
     // ======================================================
-    public static String writeJoinKeyDiffReport(
+    public String writeJoinKeyDiffReport(
             List<RowComparisonResult> results
     ) throws Exception {
 
         File dir = new File(BASE_DIR);
         if (!dir.exists()) dir.mkdirs();
 
-        // 🔥 STREAMING WORKBOOK (BIGGEST WIN)
+        //STREAMING WORKBOOK (BIGGEST WIN)
         SXSSFWorkbook wb = new SXSSFWorkbook(200);
         wb.setCompressTempFiles(true);
 
@@ -180,7 +182,7 @@ public class ExcelReportWriter {
     // ======================================================
     // SUMMARY
     // ======================================================
-    private static void writeSummarySheet(
+    private void writeSummarySheet(
             Sheet sheet,
             int totalSource,
             int totalTarget,
@@ -210,7 +212,7 @@ public class ExcelReportWriter {
         r = writeSummaryRow(sheet, r, "Only In Target Rows", onlyTarget);
     }
 
-    private static int writeSummaryRow(Sheet sheet, int rowNum, String label, int value) {
+    private int writeSummaryRow(Sheet sheet, int rowNum, String label, int value) {
         Row r = sheet.createRow(rowNum);
         r.createCell(0).setCellValue(label);
         r.createCell(1).setCellValue(value);
@@ -220,7 +222,7 @@ public class ExcelReportWriter {
     // ======================================================
     // HEADER
     // ======================================================
-    private static int writeHeader(Sheet sheet, List<String> columns) {
+    private int writeHeader(Sheet sheet, List<String> columns) {
         Row header = sheet.createRow(0);
         int c = 0;
 
@@ -237,13 +239,13 @@ public class ExcelReportWriter {
     // ======================================================
     // CELL WRITERS
     // ======================================================
-    private static void writeBaseCells(Row row, String rowKey, String side, String status) {
+    private void writeBaseCells(Row row, String rowKey, String side, String status) {
         row.createCell(COL_ROW_KEY).setCellValue(rowKey);
         row.createCell(COL_SIDE).setCellValue(side);
         row.createCell(COL_STATUS).setCellValue(status);
     }
 
-    private static void writeRowValues(
+    private void writeRowValues(
             Row row,
             List<String> columns,
             Map<String, Object> data,
@@ -259,7 +261,7 @@ public class ExcelReportWriter {
         }
     }
 
-    private static void writeComparedRow(
+    private void writeComparedRow(
             Row row,
             Map<String, Object> data,
             Map<String, Boolean> cellDiff,
@@ -284,7 +286,7 @@ public class ExcelReportWriter {
     // ======================================================
     // STYLES
     // ======================================================
-    private static Map<String, CellStyle> createStyles(Workbook wb) {
+    private Map<String, CellStyle> createStyles(Workbook wb) {
         Map<String, CellStyle> s = new HashMap<>();
         s.put("ONLY_SRC", style(wb, IndexedColors.LIGHT_YELLOW));
         s.put("ONLY_TGT", style(wb, IndexedColors.LIGHT_ORANGE));
@@ -294,27 +296,27 @@ public class ExcelReportWriter {
         return s;
     }
 
-    private static CellStyle style(Workbook wb, IndexedColors color) {
+    private CellStyle style(Workbook wb, IndexedColors color) {
         CellStyle s = wb.createCellStyle();
         s.setFillForegroundColor(color.getIndex());
         s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         return s;
     }
 
-    private static void applyBaseStyle(Row row, CellStyle style) {
+    private void applyBaseStyle(Row row, CellStyle style) {
         for (int i = 0; i <= COL_STATUS; i++) {
             Cell c = row.getCell(i);
             if (c != null) c.setCellStyle(style);
         }
     }
 
-    private static void setColumnWidths(Sheet sheet, int totalCols) {
+    private void setColumnWidths(Sheet sheet, int totalCols) {
         for (int i = 0; i < totalCols; i++) {
             sheet.setColumnWidth(i, 5000);
         }
     }
 
-    private static void applyFullRowStyle(Row row, CellStyle style, int maxCol) {
+    private void applyFullRowStyle(Row row, CellStyle style, int maxCol) {
         for (int i = 0; i <= maxCol; i++) {
             Cell c = row.getCell(i);
             if (c == null) {

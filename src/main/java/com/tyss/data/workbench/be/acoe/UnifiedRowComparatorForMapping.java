@@ -3,6 +3,7 @@ package com.tyss.data.workbench.be.acoe;
 import com.tyss.data.workbench.be.data.model.entities.Mapping;
 import org.bson.Document;
 import org.bson.types.ObjectId;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -11,12 +12,14 @@ import java.util.*;
 
 public class UnifiedRowComparatorForMapping {
 
+    @Autowired
+    private RowComparisonResult rowComparisonResult;
     // =====================================================
     // PUBLIC ENTRY POINTS
     // =====================================================
 
     // ---------- PRIMARY KEY MODE ----------
-    public static List<RowComparisonResult> compareByPrimaryKey(
+    public List<RowComparisonResult> compareByPrimaryKey(
             List<Map<String, Object>> sourceRows,
             List<Map<String, Object>> targetRows,
             String sourcePk,
@@ -33,7 +36,7 @@ public class UnifiedRowComparatorForMapping {
     }
 
     // ---------- JOIN KEY MODE ----------
-    public static List<RowComparisonResult> compareByJoinKeys(
+    public List<RowComparisonResult> compareByJoinKeys(
             List<Map<String, Object>> sourceRows,
             List<Map<String, Object>> targetRows,
             List<String> joinKeys,
@@ -55,7 +58,7 @@ public class UnifiedRowComparatorForMapping {
     // =====================================================
     // CORE COMPARISON
     // =====================================================
-    private static List<RowComparisonResult> compareIndexed(
+    private List<RowComparisonResult> compareIndexed(
             Map<Object, Map<String, Object>> srcIndex,
             Map<Object, Map<String, Object>> tgtIndex,
             List<Mapping> mappingList
@@ -74,7 +77,7 @@ public class UnifiedRowComparatorForMapping {
 
             if (tRow == null) {
                 results.add(
-                        RowComparisonResult.onlyInSource(
+                        rowComparisonResult.onlyInSource(
                                 key.toString(),
                                 sRow
                         )
@@ -83,7 +86,7 @@ public class UnifiedRowComparatorForMapping {
                 // SAFE equality check (works for file + DB)
                 if (sRow.equals(tRow)) {
                     results.add(
-                            RowComparisonResult.matched(
+                            rowComparisonResult.matched(
                                     key.toString(),
                                     sRow,
                                     tRow,
@@ -92,7 +95,7 @@ public class UnifiedRowComparatorForMapping {
                     );
                 } else {
                     results.add(
-                            RowComparisonResult.matched(
+                            rowComparisonResult.matched(
                                     key.toString(),
                                     sRow,
                                     tRow,
@@ -108,7 +111,7 @@ public class UnifiedRowComparatorForMapping {
         for (var e : tgtIndex.entrySet()) {
             if (!seen.contains(e.getKey())) {
                 results.add(
-                        RowComparisonResult.onlyInTarget(
+                        rowComparisonResult.onlyInTarget(
                                 e.getKey().toString(),
                                 e.getValue()
                         )
@@ -123,7 +126,7 @@ public class UnifiedRowComparatorForMapping {
     // INDEXING
     // =====================================================
 
-    private static Map<Object, Map<String, Object>> indexByPrimaryKey(
+    private Map<Object, Map<String, Object>> indexByPrimaryKey(
             List<Map<String, Object>> rows,
             String pk,
             List<Mapping> mappingList
@@ -150,7 +153,7 @@ public class UnifiedRowComparatorForMapping {
         return index;
     }
 
-    private static Map<Object, Map<String, Object>> indexByJoinKeys(
+    private Map<Object, Map<String, Object>> indexByJoinKeys(
             List<Map<String, Object>> rows,
             List<String> keys
     ) {
@@ -168,7 +171,7 @@ public class UnifiedRowComparatorForMapping {
     // =====================================================
     // CELL DIFF
     // =====================================================
-    private static Map<String, Boolean> computeCellDiff(
+    private Map<String, Boolean> computeCellDiff(
             Map<String, Object> source,
             Map<String, Object> target,
             List<Mapping> mappings
@@ -191,7 +194,7 @@ public class UnifiedRowComparatorForMapping {
         return diff;
     }
 
-    private static Object getCaseInsensitive(Map<String, Object> row, String key) {
+    private Object getCaseInsensitive(Map<String, Object> row, String key) {
         if (row == null || key == null) return null;
 
         for (Map.Entry<String, Object> e : row.entrySet()) {
@@ -202,7 +205,7 @@ public class UnifiedRowComparatorForMapping {
         return null;
     }
 
-    private static boolean valuesEqual(Object sVal, Object tVal) {
+    private boolean valuesEqual(Object sVal, Object tVal) {
         if (sVal == null && tVal == null) return true;
         if (sVal == null || tVal == null) return false;
 
@@ -222,7 +225,7 @@ public class UnifiedRowComparatorForMapping {
     // =====================================================
     // NORMALIZATION
     // =====================================================
-    private static Map<String, Object> normalizeRow(
+    private Map<String, Object> normalizeRow(
             Map<String, Object> row
     ) {
 
@@ -235,7 +238,7 @@ public class UnifiedRowComparatorForMapping {
         return norm;
     }
 
-    private static Object normalizeKey(Object value) {
+    private Object normalizeKey(Object value) {
 
         if (value == null) return null;
 
@@ -263,7 +266,7 @@ public class UnifiedRowComparatorForMapping {
         return value;
     }
 
-    private static Object normalizeValue(Object value) {
+    private Object normalizeValue(Object value) {
 
         if (value == null) return null;
 
@@ -305,7 +308,7 @@ public class UnifiedRowComparatorForMapping {
     // =====================================================
     // JOIN KEY VALUE OBJECT
     // =====================================================
-    private static final class JoinKey {
+    private final class JoinKey {
 
         private final List<Object> values;
 

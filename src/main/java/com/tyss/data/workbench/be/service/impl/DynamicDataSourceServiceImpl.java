@@ -29,7 +29,13 @@ public class DynamicDataSourceServiceImpl implements DynamicDataSourceService {
             config.setPassword(details.getPassword());
             config.setDriverClassName(details.getDriverClassName());
 
-            // ✅ IMPORTANT SETTINGS
+            // Apply SQL Server specific properties only
+            if (details.getDriverClassName().contains("sqlserver")) {
+                config.addDataSourceProperty("encrypt", "true");
+                config.addDataSourceProperty("trustServerCertificate", "true");
+            }
+
+            // IMPORTANT SETTINGS
             config.setMaximumPoolSize(5);   // limit pool
             config.setMinimumIdle(1);
             config.setIdleTimeout(30000);

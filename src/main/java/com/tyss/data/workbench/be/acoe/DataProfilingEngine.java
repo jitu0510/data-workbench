@@ -113,6 +113,8 @@ public class DataProfilingEngine {
 
         sql.append(" FROM ").append(tableName);
 
+        System.out.println("Query: "+sql.toString());
+
         Map<String, Object> dbResult = jdbc.queryForMap(sql.toString());
         Map<String, Map<String, Object>> finalResult = new LinkedHashMap<>();
 
@@ -142,10 +144,11 @@ public class DataProfilingEngine {
                         dataType.contains("text") ||
                         dataType.contains("string");
 
-        if (isString) {
-            return "LENGTH(" + col + ")";
-        }
+//        if (isString) {
+//            return "LENGTH(" + col + ")";
+//        }
 
+        System.out.println("DBTYPE: "+dbType);
         // numeric, integer, bigint, decimal, date, timestamp → cast required
         switch (dbType.toLowerCase()) {
             case "postgresql":
@@ -154,7 +157,7 @@ public class DataProfilingEngine {
                 return "LENGTH(CAST(" + col + " AS CHAR))";
             case "oracle":
                 return "LENGTH(TO_CHAR(" + col + "))";
-            case "sqlserver":
+            case "mssql":
                 return "LEN(CAST(" + col + " AS NVARCHAR(4000)))";
             default:
                 return "LENGTH(" + col + ")";

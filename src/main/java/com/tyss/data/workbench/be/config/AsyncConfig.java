@@ -17,6 +17,8 @@ public class AsyncConfig {
         executor.setCorePoolSize(10);      // threads always alive
         executor.setMaxPoolSize(40);       // maximum threads
         executor.setQueueCapacity(200);    // waiting tasks
+        executor.setAllowCoreThreadTimeOut(true);
+        executor.setKeepAliveSeconds(10);
         executor.setThreadNamePrefix("Async-");
         executor.initialize();
         return executor;

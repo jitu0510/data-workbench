@@ -1,6 +1,9 @@
 spring:
     datasource:
         hikari:
+            data-source-properties:
+                encrypt: true
+                trustServerCertificate: true
             maximum-pool-size: 40
     servlet:
         multipart:

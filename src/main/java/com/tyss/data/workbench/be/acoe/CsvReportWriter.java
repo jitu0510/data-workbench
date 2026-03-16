@@ -22,10 +22,10 @@ public class CsvReportWriter {
     @Autowired
     private AmazonClientService amazonClientService;
 
-    private static final String BASE_DIR = "C:\\ETL-Reports";
-    private static final String COL_ROW_KEY = "ROW_KEY";
-    private static final String COL_SIDE = "SIDE";
-    private static final String COL_STATUS = "STATUS";
+    private final String BASE_DIR = "C:\\ETL-Reports";
+    private final String COL_ROW_KEY = "ROW_KEY";
+    private final String COL_SIDE = "SIDE";
+    private final String COL_STATUS = "STATUS";
 
     private boolean isPassed = true;
 
@@ -129,7 +129,7 @@ public class CsvReportWriter {
     // ==========================================================
     // Convert mapping list → lookup map
     // ==========================================================
-    private static Map<String, String> toMappingMap(List<ColumnMapping> mappings) {
+    private Map<String, String> toMappingMap(List<ColumnMapping> mappings) {
         Map<String, String> map = new HashMap<>();
         if (mappings == null) return map;
 
@@ -146,7 +146,7 @@ public class CsvReportWriter {
     // ==========================================================
     // SUMMARY REPORT
     // ==========================================================
-    private static void writeSummary(
+    private void writeSummary(
             List<RowComparisonResult> results,
             String dir
     ) throws Exception {
@@ -253,7 +253,7 @@ public class CsvReportWriter {
     // ==========================================================
     // MATCHED + DIFF REPORT
     // ==========================================================
-    private static void writeComparison(
+    private void writeComparison(
             List<RowComparisonResult> results,
             List<String> columns,
             String dir,
@@ -319,7 +319,7 @@ public class CsvReportWriter {
     // ==========================================================
     // WRITE HEADER
     // ==========================================================
-    private static void writeHeader(BufferedWriter bw, List<String> columns) throws Exception {
+    private void writeHeader(BufferedWriter bw, List<String> columns) throws Exception {
         bw.write(COL_ROW_KEY + "," + COL_SIDE + "," + COL_STATUS);
         for (String c : columns) {
             bw.write("," + escape(c));
@@ -330,7 +330,7 @@ public class CsvReportWriter {
     // ==========================================================
     // WRITE ROW (mapping-aware)
     // ==========================================================
-    private static void writeRow(
+    private void writeRow(
             BufferedWriter bw,
             String rowKey,
             String side,
@@ -374,7 +374,7 @@ public class CsvReportWriter {
     // ==========================================================
     // HELPERS
     // ==========================================================
-    private static BufferedWriter writer(String dir, String file)
+    private BufferedWriter writer(String dir, String file)
             throws Exception {
         return new BufferedWriter(
                 new FileWriter(dir + File.separator + file),
@@ -419,7 +419,7 @@ public class CsvReportWriter {
 
 
 
-    private static String escape(Object v) {
+    private String escape(Object v) {
         if (v == null) return "";
         String s = String.valueOf(v);
         if (s.contains(",") || s.contains("\"") || s.contains("\n")) {

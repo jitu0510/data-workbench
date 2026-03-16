@@ -449,6 +449,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     public ResponseEntity<ApiResponse> getTables(String email, String projectId, String connectionId, String schemaName, String dbName) {
         DataConnection dataConnection = getDataConnection(email, projectId, connectionId);
+        jdbcService.connectDatabase(dataConnection);
         if (Objects.nonNull(dataConnection))
             return ResponseUtil.getOkResponse(jdbcService.getAllTables(connectionId, schemaName, dbName));
         else

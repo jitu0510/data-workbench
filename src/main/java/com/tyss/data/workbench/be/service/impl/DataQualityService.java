@@ -79,8 +79,10 @@ public class DataQualityService {
 
         // -------------------- INPUT PROCESSING --------------------
         Map<String, Object> sourceConnectionMap = (Map<String, Object>) parameters.get("sourceConnection");
+        System.out.println("SourceConnectionMap: "+sourceConnectionMap);
         DataConnection sourceConnection = objectMapper.convertValue(sourceConnectionMap, DataConnection.class);
 
+        System.out.println(parameters);
         String tableSchema = (String) parameters.get("sourceSchema");
         String tableName = (String) parameters.get("sourceTable");
         Map<String, Boolean> checks = new HashMap<>();
@@ -129,7 +131,7 @@ public class DataQualityService {
         dynamicDataSourceService.createDataSource(sourceConnection);
         DataSource ds = jdbcService.createDataSource(sourceConnection);
 
-        String primaryKeyColumn = jdbcService.getPrimaryKeys(ds, tableSchema, tableName).get(0);
+        String primaryKeyColumn = jdbcService.getPrimaryKeys(ds, (String) sourceConnectionMap.get("databaseName"), tableName).get(0);
         List<Map<String, Object>> rows = jdbcService.fetchRows(ds, tableName, primaryKeyColumn);
 
         Map<String, ColumnQualityRule> rules = dataQuality.getRules();

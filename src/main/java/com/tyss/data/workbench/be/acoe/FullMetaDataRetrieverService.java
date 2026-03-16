@@ -196,6 +196,7 @@ public class FullMetaDataRetrieverService {
     private List<Map<String, Object>> getSqlServerMetadata(
             JdbcTemplate jdbc, String schema, String table) {
 
+        System.out.println("SQL Server executing");
         String sql = """
             SELECT
                 c.COLUMN_NAME AS column_name,

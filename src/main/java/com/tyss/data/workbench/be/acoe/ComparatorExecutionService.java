@@ -31,6 +31,9 @@ public class ComparatorExecutionService {
     @Autowired
     private CsvReportWriter csvReportWriter;
 
+    @Autowired
+    private ExcelReportWriter excelReportWriter;
+
     public Result executeComparator(
             TestCase testCase,
             Project project,
@@ -67,7 +70,7 @@ public class ComparatorExecutionService {
             //  Generate Excel report
             // ------------------------------------
 
-//         ExcelReportWriter.writeJoinKeyDiffReport(
+//         excelReportWriter.writeJoinKeyDiffReport(
 //                        comparisonResults
 //                );
 
@@ -81,7 +84,7 @@ public class ComparatorExecutionService {
             System.out.println(returnedValue);
             String isPassed = returnedValue.split("~acoe~")[1];
 
-            // HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
+            //HtmlReportWriter.writeJoinKeyDiffHtmlReport(comparisonResults);
 
             // ------------------------------------
             // Build Result entity
@@ -122,6 +125,7 @@ public class ComparatorExecutionService {
                 dbResult.setResults(map);
                 resultDao.saveResult(dbResult);
                 System.out.println("Result Saved");
+                comparisonResults.clear();
                 return dbResult;
             }
             return result;
@@ -140,7 +144,6 @@ public class ComparatorExecutionService {
                 resultDao.saveResult(dbResult);
             }
             e.printStackTrace();
-
             return null;
         }
 

@@ -1,12 +1,18 @@
 package com.tyss.data.workbench.be.acoe;
 
 
+import org.apache.spark.sql.Row;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import java.math.BigDecimal;
 import java.util.*;
 
 public class MappingBasedRowComparator {
 
     private final MappingConfig mapping;
+
+    @Autowired
+    private RowComparisonResult rowComparisonResult;
 
     public MappingBasedRowComparator(MappingConfig mapping) {
         this.mapping = mapping;
@@ -36,15 +42,15 @@ public class MappingBasedRowComparator {
             Map<String, Object> tRow = tgtIndex.get(pk);
 
             if (tRow == null) {
-                results.add(RowComparisonResult.onlyInSource(pk, sRow));
+                results.add(rowComparisonResult.onlyInSource(pk, sRow));
             } else {
                 Map<String, Boolean> diff = compareRow(sRow, tRow);
 
                 if (diff.values().stream().allMatch(v -> !v)) {
-                    results.add(RowComparisonResult.matched(
+                    results.add(rowComparisonResult.matched(
                             pk, sRow, tRow, Collections.emptyMap()));
                 } else {
-                    results.add(RowComparisonResult.matched(
+                    results.add(rowComparisonResult.matched(
                             pk, sRow, tRow, diff));
                 }
             }
@@ -57,7 +63,7 @@ public class MappingBasedRowComparator {
         // --------------------------------------------------------
         for (var entry : tgtIndex.entrySet()) {
             if (!visited.contains(entry.getKey())) {
-                results.add(RowComparisonResult.onlyInTarget(
+                results.add(rowComparisonResult.onlyInTarget(
                         entry.getKey(), entry.getValue()));
             }
         }

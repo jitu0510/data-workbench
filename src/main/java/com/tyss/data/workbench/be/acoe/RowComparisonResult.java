@@ -1,10 +1,12 @@
 package com.tyss.data.workbench.be.acoe;
 
 import lombok.Data;
+import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
 @Data
+@Component
 public class RowComparisonResult {
 
     public enum Type {
@@ -22,7 +24,7 @@ public class RowComparisonResult {
     // ---------------------------
     // JOIN-KEY BASED
     // ---------------------------
-    public static RowComparisonResult matched(
+    public RowComparisonResult matched(
             String rowKey,
             Map<String, Object> sourceRow,
             Map<String, Object> targetRow,
@@ -37,7 +39,7 @@ public class RowComparisonResult {
         return r;
     }
 
-    public static RowComparisonResult onlyInSource(
+    public RowComparisonResult onlyInSource(
             String rowKey,
             Map<String, Object> sourceRow
     ) {
@@ -48,7 +50,7 @@ public class RowComparisonResult {
         return r;
     }
 
-    public static RowComparisonResult onlyInTarget(
+    public RowComparisonResult onlyInTarget(
             String rowKey,
             Map<String, Object> targetRow
     ) {
@@ -62,7 +64,7 @@ public class RowComparisonResult {
     // ---------------------------
     // ROW-INDEX BASED (NO JOIN)
     // ---------------------------
-    public static RowComparisonResult matchedByIndex(
+    public RowComparisonResult matchedByIndex(
             int rowIndex,
             Map<String, Object> sourceRow,
             Map<String, Object> targetRow,
@@ -76,7 +78,7 @@ public class RowComparisonResult {
         );
     }
 
-    public static RowComparisonResult onlyInSourceByIndex(
+    public RowComparisonResult onlyInSourceByIndex(
             int rowIndex,
             Map<String, Object> sourceRow
     ) {
@@ -86,7 +88,7 @@ public class RowComparisonResult {
         );
     }
 
-    public static RowComparisonResult onlyInTargetByIndex(
+    public RowComparisonResult onlyInTargetByIndex(
             int rowIndex,
             Map<String, Object> targetRow
     ) {

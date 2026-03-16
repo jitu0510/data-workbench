@@ -2,6 +2,7 @@ package com.tyss.data.workbench.be.service.impl;
 
 import com.tyss.data.workbench.be.data.model.entities.DataConnection;
 import com.tyss.data.workbench.be.service.JDBCService;
+import com.tyss.data.workbench.be.utils.Constants;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,12 +44,12 @@ public class JDBCServiceImpl implements JDBCService {
 
         String sourceType = dataConnection.getSourceType().toLowerCase();
 
-        if ("oracle".equals(sourceType)) {
+        if (Constants.ORACLE.equals(sourceType)) {
             dataSource.setUrl("jdbc:oracle:thin:@//" +
                     dataConnection.getServer() + ":" +
                     dataConnection.getPort() + "/" +
                     dataConnection.getDatabaseName());
-        } else if ("snowflake".equals(sourceType)) {
+        } else if (Constants.SNOWFLAKE.equals(sourceType)) {
             // Snowflake JDBC URL format
             dataSource.setUrl("jdbc:snowflake://" + dataConnection.getServer() +
                     ".snowflakecomputing.com/?warehouse=" + dataConnection.getWarehouse() +
@@ -56,6 +57,13 @@ public class JDBCServiceImpl implements JDBCService {
                     "&schema=" + dataConnection.getSchema() +
                     "&user=" + dataConnection.getUsername() +
                     "&password" + dataConnection.getPassword());
+        }else if (Constants.MS_SQL.equals(sourceType)) {
+            dataSource.setUrl("jdbc:sqlserver://" +
+                    dataConnection.getServer() + ":" +
+                    dataConnection.getPort() +
+                    ";databaseName=" + dataConnection.getDatabaseName() +
+                    ";encrypt=true;trustServerCertificate=true");
+
         } else {
             dataSource.setUrl("jdbc:" + dataConnection.getSourceType() + "://" +
                     dataConnection.getServer() + ":" +
@@ -114,7 +122,28 @@ public class JDBCServiceImpl implements JDBCService {
 
             DatabaseMetaData metaData = connection.getMetaData();
 
-            try (ResultSet rs = metaData.getPrimaryKeys(databaseName, null, tableName)) {
+            String product = metaData.getDatabaseProductName().toLowerCase();
+
+            String catalog = null;
+            String schema = null;
+
+            if (product.contains("mysql")) {
+                catalog = databaseName;
+            }
+            else if (product.contains("postgres")) {
+                schema = "public";
+            }
+            else if (product.contains("oracle")) {
+                catalog = databaseName.toUpperCase();
+            }
+            else if (product.contains("sql server")) {
+                catalog = databaseName;
+                schema = "dbo";
+            }
+            System.out.println(product);
+            System.out.println(catalog+" "+schema);
+
+            try (ResultSet rs = metaData.getPrimaryKeys(catalog, schema, tableName)) {
 
                 while (rs.next()) {
                     primaryKeys.add(rs.getString("COLUMN_NAME"));
@@ -160,6 +189,7 @@ public class JDBCServiceImpl implements JDBCService {
         accessTimeMap.put(connectionId, LocalDateTime.now());
         DataSource dataSource = dataSourceMap.get(connectionId);
         if (Objects.isNull(dataSource)) {
+
             throw new IllegalArgumentException("No database connection found for: " + connectionId);
         }
         return getSchemaNames(dataSource);
@@ -205,27 +235,42 @@ public class JDBCServiceImpl implements JDBCService {
     }
 
     private List<String> getTableNames(DataSource dataSource, String schemaName, String dbName) {
+
         List<String> tableNames = new ArrayList<>();
+
         try (Connection connection = dataSource.getConnection()) {
+
             DatabaseMetaData metaData = connection.getMetaData();
             String databaseProductName = metaData.getDatabaseProductName().toLowerCase();
+
             ResultSet tables;
+
             if (databaseProductName.contains("postgresql")) {
+
                 tables = metaData.getTables(null, schemaName, "%", new String[]{"TABLE"});
-            }
-            else if (databaseProductName.contains("snowflake")) {
-                //Change it later
+
+            } else if (databaseProductName.contains("snowflake")) {
+
                 tables = metaData.getTables(dbName, schemaName, "%", new String[]{"TABLE"});
 
-            }else {
+            } else if (databaseProductName.contains("microsoft sql server")) {
+
+                tables = metaData.getTables(dbName, schemaName, "%", new String[]{"TABLE"});
+
+            } else {
+
+                // MySQL / Oracle
                 tables = metaData.getTables(schemaName, null, "%", new String[]{"TABLE"});
             }
+
             while (tables.next()) {
                 tableNames.add(tables.getString("TABLE_NAME"));
             }
+
         } catch (SQLException e) {
             throw new NoSuchElementException("Error retrieving table names", e);
         }
+
         return tableNames;
     }
 
@@ -239,33 +284,41 @@ public class JDBCServiceImpl implements JDBCService {
     }
 
     private List<Map<String, Object>> getColumnNames(DataSource dataSource, String schemaName, String tableName) {
+
         List<Map<String, Object>> columnDetails = new ArrayList<>();
 
         try (Connection connection = dataSource.getConnection()) {
+
             DatabaseMetaData metaData = connection.getMetaData();
             String dbName = metaData.getDatabaseProductName().toLowerCase();
 
-            ResultSet columns;
-            ResultSet primaryKeys;
-            ResultSet uniqueConstraints;
+            String catalog = null;
+            String schema = schemaName;
+            String table = tableName;
 
-            if (dbName.contains("postgresql")) {
-                columns = metaData.getColumns(null, schemaName, tableName, null);
-                primaryKeys = metaData.getPrimaryKeys(null, schemaName, tableName);
-                uniqueConstraints = metaData.getIndexInfo(null, schemaName, tableName, true, false);
+            if (dbName.contains("mysql")) {
+                catalog = schemaName;
+                schema = null;
             }
-            else if (dbName.contains("mysql")) {
-                // IMPORTANT: MySQL uses catalog = database, schema = null
-                columns = metaData.getColumns(schemaName, null, tableName, null);
-                primaryKeys = metaData.getPrimaryKeys(schemaName, null, tableName);
-                uniqueConstraints = metaData.getIndexInfo(schemaName, null, tableName, true, false);
+
+            else if (dbName.contains("postgresql")) {
+                catalog = null;
+                schema = schemaName;
             }
-            else {
-                // Default (Oracle / SQLServer)
-                columns = metaData.getColumns(null, schemaName.toUpperCase(), tableName.toUpperCase(), null);
-                primaryKeys = metaData.getPrimaryKeys(null, schemaName.toUpperCase(), tableName.toUpperCase());
-                uniqueConstraints = metaData.getIndexInfo(null, schemaName.toUpperCase(), tableName.toUpperCase(), true, false);
+
+            else if (dbName.contains("microsoft sql server")) {
+                catalog = connection.getCatalog();
+                schema = (schemaName == null || schemaName.isBlank()) ? "dbo" : schemaName;
             }
+
+            else if (dbName.contains("oracle")) {
+                schema = schemaName.toUpperCase();
+                table = tableName.toUpperCase();
+            }
+
+            ResultSet columns = metaData.getColumns(catalog, schema, table, null);
+            ResultSet primaryKeys = metaData.getPrimaryKeys(catalog, schema, table);
+            ResultSet uniqueConstraints = metaData.getIndexInfo(catalog, schema, table, true, false);
 
             Set<String> pkColumns = new HashSet<>();
             Set<String> uniqueColumns = new HashSet<>();
@@ -280,6 +333,7 @@ public class JDBCServiceImpl implements JDBCService {
             }
 
             while (columns.next()) {
+
                 Map<String, Object> col = new HashMap<>();
                 String columnName = columns.getString("COLUMN_NAME");
 
@@ -291,6 +345,7 @@ public class JDBCServiceImpl implements JDBCService {
                 col.put("isAutoIncrement", "YES".equals(columns.getString("IS_AUTOINCREMENT")));
                 col.put("primaryKey", pkColumns.contains(columnName));
                 col.put("unique", uniqueColumns.contains(columnName));
+
                 columnDetails.add(col);
             }
 

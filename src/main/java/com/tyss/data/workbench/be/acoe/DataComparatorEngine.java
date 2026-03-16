@@ -27,7 +27,10 @@ public class DataComparatorEngine {
     @Autowired
     private FileDataReader fileDataReader;
 
-    private static final Set<String> SYSTEM_COLUMNS = Set.of(
+    @Autowired
+    private UnifiedRowComparator unifiedRowComparator;
+
+    private final Set<String> SYSTEM_COLUMNS = Set.of(
             "_id",
             "__v"
     );
@@ -41,29 +44,37 @@ public class DataComparatorEngine {
     ) throws Exception {
 
         // ------------------------------------
-        // 1️⃣ Fetch source & target data
+        // Fetch source & target data
         // ------------------------------------
 
         System.out.println(comparator.getMappingList());
-        List<Map<String, Object>> source =
-                fetchData(
-                        params.getSourceConnection(),
-                        comparator.getSourceQuery()
-                );
 
-        List<Map<String, Object>> target =
-                fetchData(
-                        params.getTargetConnection(),
-                        comparator.getTargetQuery()
-                );
-      //  System.out.println(source);
-        System.out.println("SOURCE ROW COUNT = " + source.size());
-        System.out.println("TARGET ROW COUNT = " + target.size());
+        List<Map<String, Object>> source = null;
+        List<Map<String, Object>> target = null;
 
-        // ------------------------------------
-        // 2️⃣ Determine JOIN keys
-        // ------------------------------------
-        List<String> joinKeys;
+        try {
+
+            source =
+                    fetchData(
+                            params.getSourceConnection(),
+                            comparator.getSourceQuery()
+                    );
+
+            target =
+                    fetchData(
+                            params.getTargetConnection(),
+                            comparator.getTargetQuery()
+                    );
+
+            //  System.out.println(source);
+
+            System.out.println("SOURCE ROW COUNT = " + source.size());
+            System.out.println("TARGET ROW COUNT = " + target.size());
+
+            // ------------------------------------
+            // 2️⃣ Determine JOIN keys
+            // ------------------------------------
+            List<String> joinKeys;
 
 //        if ("mongodb".equalsIgnoreCase(params.getSourceConnection().getSourceType())) {
 //            // Mongo: JOIN keys must come from mapping list
@@ -71,49 +82,70 @@ public class DataComparatorEngine {
 //                    "employee_id",
 //                    "department_id",
 //                    "timesheet_id"
-//
 //            );
 //
 //        } else {
+
             // SQL: extract automatically
             joinKeys = SqlJoinKeyExtractor.extractJoinKeys(
                     (String) comparator.getSourceQuery()
             );
-        //}
+//        }
 
-        boolean useJoinKeys = !joinKeys.isEmpty();
+            boolean useJoinKeys = !joinKeys.isEmpty();
 
-        if (!useJoinKeys) {
-            System.out.println(
-                    "No JOIN keys found. Falling back to row-order comparison."
-            );
+            if (!useJoinKeys) {
+                System.out.println(
+                        "No JOIN keys found. Falling back to row-order comparison."
+                );
+            }
+
+            System.out.println("JOIN KEYS = " + joinKeys);
+
+            // ------------------------------------
+            // Compare rows using JOIN keys
+            // ------------------------------------
+            if (!joinKeys.isEmpty()) {
+
+                return unifiedRowComparator.compareByJoinKeys(
+                        source,
+                        target,
+                        joinKeys,
+                        comparator.getMappingList()
+                );
+
+            } else {
+
+                return unifiedRowComparator.compareByPrimaryKey(
+                        source,
+                        target,
+                        params.getSourcePrimaryKey().toLowerCase(),
+                        params.getTargetPrimaryKey().toLowerCase(),
+                        comparator.getMappingList()
+                );
+
+            }
+
+        } finally {
+
+            // ------------------------------------
+            // Clear memory used by large datasets
+            // ------------------------------------
+
+            if (source != null) {
+                source.clear();
+            }
+
+            if (target != null) {
+                target.clear();
+            }
+
+            source = null;
+            target = null;
+
+            // Optional: for testing memory release
+            // System.gc();
         }
-
-
-        System.out.println("JOIN KEYS = " + joinKeys);
-
-        // ------------------------------------
-        // Compare rows using JOIN keys
-        // ------------------------------------
-        if (!joinKeys.isEmpty()) {
-            return UnifiedRowComparator.compareByJoinKeys(
-                    source,
-                    target,
-                    joinKeys,
-                    comparator.getMappingList()
-
-            );
-        } else {
-            return UnifiedRowComparator.compareByPrimaryKey(
-                    source,
-                    target,
-                    params.getSourcePrimaryKey().toLowerCase(),
-                    params.getTargetPrimaryKey().toLowerCase(),
-                    comparator.getMappingList()
-            );
-
-        }
-
     }
 
     /**
@@ -200,7 +232,7 @@ public class DataComparatorEngine {
         }
     }
 
-    private static boolean isRetryable(SQLException e) {
+    private boolean isRetryable(SQLException e) {
 
         // JDBC recoverable
         if (e instanceof java.sql.SQLRecoverableException) {

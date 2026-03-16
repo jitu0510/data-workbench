@@ -36,4 +36,10 @@ public class Constants {
     public static final String PENDING ="Pending";
     public static final String ERROR ="Error";
 
+    public static final String ORACLE = "oracle";
+    public static final String MYSQL = "mysql";
+    public static final String POSTGRES = "postgresql";
+    public static final String MS_SQL = "mssql";
+    public static final String SNOWFLAKE = "snowflake";
+
 }
